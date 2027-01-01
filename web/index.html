@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Enfusion Control</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div class="marke">Enfusion Control</div>
+  <nav aria-label="Bereiche">
+    <button data-sicht="lage" aria-current="page">Workshop</button>
+    <button data-sicht="mods">Mods</button>
+    <button data-sicht="protokoll">Protokoll</button>
+  </nav>
+  <div class="schalter">
+    <div class="schalter-text"><strong id="an-titel">Wächter ist aus</strong><span id="an-text">Es wird nur angezeigt.</span></div>
+    <button id="an" role="switch" aria-checked="false" aria-labelledby="an-titel"><i></i></button>
+  </div>
+</header>
+
+<main id="lage">
+  <section class="kopf">
+    <h1 id="titel">Lese den Workshop</h1>
+    <p id="tempo"></p>
+    <p id="fehler" class="fehler" hidden></p>
+    <div class="taetig" id="taetig" hidden><i></i><span></span></div>
+    <button id="pruefen" class="knopf">Jetzt prüfen</button>
+  </section>
+  <section id="offen" hidden>
+    <h2>Gepusht, noch nicht live</h2>
+    <div class="reihe skala" aria-hidden="true">
+      <span></span><div class="bahn" id="skala"></div><span></span><span class="rechts">Pushen, bis live</span>
+    </div>
+    <div id="offen-liste"></div>
+  </section>
+  <section id="halb" hidden><h2>Abgebrochen</h2><div id="halb-liste"></div></section>
+  <section id="neu" hidden><h2>Noch nicht gepusht</h2><div id="neu-liste"></div><p id="nie" class="leise"></p></section>
+  <section id="ruhig" hidden><h2>Live und aktuell</h2><div id="ruhig-ghillie" class="karten"></div><div id="ruhig-rest" class="karten"></div></section>
+</main>
+
+<main id="mods" hidden>
+  <section class="kopf"><h1 id="mods-titel"></h1><p>Die Liste kommt aus dem Workshop und ergänzt sich selbst. Entscheidend ist das Konto, nicht der Name: Mods anderer Autoren werden nie gepusht.</p></section>
+  <input id="suche" type="search" placeholder="Name oder GUID" aria-label="Mods durchsuchen">
+  <div class="eintrag spalten" aria-hidden="true"><span>Mod</span><span>Live</span><span>Projekt auf diesem Rechner</span><span>Überwachen</span><span>Pushen, bis live</span></div>
+  <div id="mods-da"></div>
+  <h2>Nur auf diesem Rechner</h2>
+  <div id="mods-lokal"></div>
+</main>
+
+<main id="protokoll" hidden>
+  <section class="kopf"><h1>Protokoll</h1><p>Seit dem letzten Start. Alles Ältere steht in <code>daten\protokoll.log</code>.</p></section>
+  <ol id="log"></ol>
+</main>
+
+<dialog id="push" aria-labelledby="push-titel">
+  <form method="dialog">
+    <h2 id="push-titel"></h2>
+    <p id="push-info"></p>
+    <p id="push-hindernis" class="fehler" hidden></p>
+    <div id="push-felder">
+      <label>Neue Version<input id="push-version" autocomplete="off" spellcheck="false"></label>
+      <label>Änderungstext für die Workshop-Seite<textarea id="push-notiz" rows="6" placeholder="Was ist neu?"></textarea></label>
+      <p class="leise" id="push-hinweis"></p>
+    </div>
+    <div class="knoepfe"><button type="button" class="knopf haupt" id="push-ok">Auftrag anlegen</button><button class="knopf" value="zu">Abbrechen</button></div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

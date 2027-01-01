@@ -1,0 +1,6 @@
+.venv/
+build/
+App/
+__pycache__/
+*.neu
+daten/
