@@ -7,6 +7,8 @@ import kern as K
 NAME = 'Enfusion Control'
 SPERRE = 'WorkshopWaechter'         # same lock as the old version: only one of the two can run
 RUNDE = 300                         # seconds between two rounds
+FRAGE = dict(de='Gerade läuft ein Push. Beim Schließen wird er abgebrochen.\n\nTrotzdem schließen?', en='A push is running. Closing the window aborts it.\n\nClose anyway?')
+ALTE = dict(de='Der alte Workshop-Wächter läuft noch. Schließ sein Fenster, dann startet %s.\n\nSo laden nie zwei Programme dieselbe Mod hoch.', en='The old Workshop-Wächter is still running. Close its window, then %s can start.\n\nThis way two programs never upload the same mod.')
 WEB = Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'web'
 u32, k32 = ctypes.WinDLL('user32', use_last_error=True), ctypes.WinDLL('kernel32', use_last_error=True)
 u32.FindWindowW.restype = wintypes.HWND
@@ -39,6 +41,7 @@ class Api:
         self._w = K.Waechter(self._melde)
         self._jobs, self._schloss = queue.Queue(), threading.RLock()
         self._seq, self._zeilen, self._log, self._tempo = 1, [], [], None
+        self._sprache = K.laden('einstellungen.json', {}).get('sprache', 'de')
         self._taetig, self._laedt, self._geprueft, self._fehler, self._nie = '', False, None, '', 0
 
     # ----- worker -----
@@ -129,7 +132,12 @@ class Api:
         with self._schloss:
             if seq == self._seq:
                 return None
-            return dict(seq=self._seq, an=self._w.an, taetig=self._taetig, laedt=self._laedt, geprueft=self._geprueft, tempo=self._tempo, zeilen=self._zeilen, log=self._log, fehler=self._fehler, nie=self._nie, autor=K.AUTOR['name'])
+            return dict(seq=self._seq, an=self._w.an, taetig=self._taetig, laedt=self._laedt, geprueft=self._geprueft, tempo=self._tempo, zeilen=self._zeilen, log=self._log, fehler=self._fehler, nie=self._nie, autor=K.AUTOR['name'], sprache=self._sprache)
+
+    def sprache(self, wahl):
+        if wahl in ('de', 'en'):
+            K.sichern('einstellungen.json', {**K.laden('einstellungen.json', {}), 'sprache': wahl})
+            self._neu(sprache=wahl)
 
     def schalten(self, an):
         if bool(an) != self._w.an:
@@ -205,7 +213,7 @@ def schon_offen():
         u32.ShowWindow(h, 9 if u32.IsIconic(h) else 5)
         u32.SetForegroundWindow(h)
     else:
-        u32.MessageBoxW(None, 'Der alte Workshop-Wächter läuft noch. Schließ sein Fenster, dann startet %s.\n\nSo laden nie zwei Programme dieselbe Mod hoch.' % NAME, NAME, 0x40)
+        u32.MessageBoxW(None, ALTE[K.laden('einstellungen.json', {}).get('sprache', 'de')] % NAME, NAME, 0x40)
 
 
 def main(nach_start=None, **fenster):
@@ -219,7 +227,7 @@ def main(nach_start=None, **fenster):
 
     def zu():
         """False keeps the window open."""
-        if K.eigene and not f.create_confirmation_dialog(NAME, 'Gerade läuft ein Push. Beim Schließen wird er abgebrochen.\n\nTrotzdem schließen?'):
+        if K.eigene and not f.create_confirmation_dialog(NAME, FRAGE[api._sprache]):
             return False
         api._w.an = False
         K.beenden()

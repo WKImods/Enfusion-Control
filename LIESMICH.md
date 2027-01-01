@@ -35,6 +35,9 @@ Die allererste Version einer Mod geht immer über das Publish-Fenster.
 ## Mods
 Neue Mods von WallBangZ kommen von selbst in die Liste. Bei Ghillie-Mods ist „Pushen, bis live“ an, bei allen anderen aus. Beides kannst du dort umstellen.
 
+## Sprache
+Der Knopf **English** oben schaltet alles auf Englisch, **Deutsch** wieder zurück. Die Wahl bleibt gespeichert. Mod-Namen und deine Änderungstexte werden nicht übersetzt, `protokoll.log` bleibt deutsch.
+
 ## Gut zu wissen
 - Alte Fassung (`Workshop_Waechter`) und Enfusion Control laufen nie gleichzeitig.
 - Alles liegt in `App\daten`. `uploads.json` bitte nicht löschen, die Workbench löscht ihre alten Logs.

@@ -149,8 +149,22 @@ def pruefen(f, api):
         warte('foreign project is named', "document.getElementById('mods-lokal').textContent.includes('gehört BooNasty, wird nie gepusht')"); time.sleep(.3); bild('7_mods')
         js("document.querySelector('[aria-label=\"Simple_Ricehat überwachen\"]').click()"); warte('mod not watched any more', "!document.getElementById('lage').textContent.includes('Ricehat')", 30)
         js("document.querySelector('[data-sicht=protokoll]').click()"); warte('log view', "document.querySelectorAll('#log li').length>5"); time.sleep(.3); bild('8_protokoll')
+        # English: every view once, no German word may be left (notes and the log path stay as they are)
+        deutsch = lambda wo: "(()=>{const e=document.getElementById('%s').cloneNode(true);e.querySelectorAll('.notiz,code').forEach(x=>x.remove());return (e.textContent.match(/[äöüßÄÖÜ]|\\b(ist|nicht|wird|und|der|die|das|noch|Dateien|Auftrag|geschätzt|seit|gepusht|heute|vor|bis)\\b/g)||[]).join()})()" % wo
+        def englisch(wo):
+            rest = js(deutsch(wo)); assert not rest, 'German left in %s: %s' % (wo, rest); ok[0] += 1; print('ok   no German left in', wo)
+        js("document.getElementById('sprache').click()"); warte('switched to English', "document.documentElement.lang=='en'&&document.getElementById('sprache').textContent=='Deutsch'&&document.getElementById('an-titel').textContent=='Watcher is off'")
+        assert K.laden('einstellungen.json', {}) == {'sprache': 'en'}, 'choice is stored'
+        englisch('log'); warte('log in English', "document.getElementById('log').textContent.includes('2.1.0 is live now, job done after 3 pushes')"); time.sleep(.3); bild('10_en_log')
+        js("document.querySelector('[data-sicht=mods]').click()"); warte('mods in English', "document.getElementById('mods-lokal').textContent.includes('belongs to BooNasty, never pushed')&&document.getElementById('mods-titel').textContent.includes('by WallBangZ')&&document.getElementById('suche').placeholder=='Name or GUID'"); englisch('mods'); time.sleep(.3); bild('11_en_mods')
+        js("document.querySelector('[data-sicht=lage]').click()"); js(zeile('Wookie Modular') + ".querySelector('.name').click()"); warte('details in English', "document.querySelector('.mehr').textContent.includes('Change note')&&document.querySelector('.mehr').textContent.includes('not live yet')"); englisch('lage'); time.sleep(.3); bild('12_en_uebersicht')
+        js(zeile('Wookie Modular') + ".querySelector('.name').click()"); js(zeile('Wookie_Ghilliesuit') + ".querySelector('.knopf').click()"); warte('push window in English', "document.getElementById('push').open&&document.getElementById('push-hindernis').textContent.startsWith('Not possible right now: the Workshop texts are missing')"); englisch('push'); time.sleep(.3); bild('13_en_push')
+        js("document.querySelector('#push [value=zu]').click()")
         js("document.querySelector('[data-sicht=lage]').click()"); K.seite = lambda p='': 1 / 0; js("document.getElementById('pruefen').click()"); warte('Workshop down is said, rows stay', "!document.getElementById('fehler').hidden&&document.querySelectorAll('#lage .mod').length>5", 30)
+        warte('the error is English too', "document.getElementById('fehler').textContent.startsWith('The Workshop cannot be read right now')")
         f.resize(940, 640); time.sleep(.8); bild('9_klein'); warte('nothing sticks out sideways', 'document.documentElement.scrollWidth<=innerWidth')
+        js("document.getElementById('sprache').click()"); warte('back to German', "document.documentElement.lang=='de'&&document.getElementById('an-titel').textContent=='Wächter ist aus'&&document.querySelector('[data-sicht=protokoll]').textContent=='Protokoll'&&document.getElementById('fehler').textContent.startsWith('Der Workshop ist gerade')&&document.getElementById('titel').textContent.includes('unterwegs')")
+        time.sleep(.3); bild('14_klein_de'); warte('nothing sticks out sideways in German', 'document.documentElement.scrollWidth<=innerWidth'); assert K.laden('einstellungen.json', {})['sprache'] == 'de'
         assert laut, 'important messages must be noticed'
         print(ok[0], 'window checks ok')
     except Exception as e:

@@ -18,7 +18,8 @@ nav { display: flex; align-self: stretch; gap: 4px; }
 nav button { padding: 0 14px; color: var(--leise); border-bottom: 3px solid transparent; border-top: 3px solid transparent; }
 nav button:hover { color: var(--text); }
 nav button[aria-current] { color: var(--text); border-bottom-color: var(--marke); }
-.schalter { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+#sprache { margin-left: auto; }
+.schalter { display: flex; align-items: center; gap: 14px; }
 .schalter-text { text-align: right; line-height: 1.3; }
 .schalter-text strong { display: block; font-weight: 600; }
 .schalter-text span { font-size: 13px; color: var(--leise); }
