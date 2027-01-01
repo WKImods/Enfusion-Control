@@ -1,5 +1,5 @@
 """Stands in for the Workbench in tests: writes the log lines of a real publish, uploads nothing.
-ENFUSION_TEST_LAGE: gut = ends by itself, haengt = uploaded but never ends, scheitert = upload fails, tot = nothing ever happens"""
+ENFUSION_TEST_LAGE: gut = ends by itself, haengt = uploaded but never ends, packt = packs for 1.5 seconds, laedt = uploads for 2 seconds, scheitert = upload fails, tot = nothing ever happens"""
 import json, os, pathlib, shutil, sys, time
 a, lage, logs = sys.argv[1:], os.environ['ENFUSION_TEST_LAGE'], pathlib.Path(os.environ['ENFUSION_TEST_LOGS'])
 wert = lambda n: a[a.index(n) + 1] if n in a else None
@@ -17,7 +17,10 @@ def zeile(t):
 pause = float(os.environ.get('ENFUSION_TEST_PAUSE', '.15'))
 if lage == 'tot':
     time.sleep(60)
-zeile('Bundle successfully saved into: %s' % ziel); zeile('Publishing project to Workshop...'); time.sleep(pause)
+zeile('CLI Params: ' + ' '.join(a))
+if lage == 'packt':                                   # takes its time before anything is published
+    time.sleep(1.5)
+zeile('Bundle successfully saved into: %s' % ziel); zeile('Publishing project to Workshop...'); time.sleep(pause if lage != 'laedt' else 2)
 if lage == 'scheitert':
     zeile('(E): Uploading failed!'); sys.exit(1)
 if 'ENFUSION_TEST_MANIFEST' in os.environ:            # a complete output folder, like the real one

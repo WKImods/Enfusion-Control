@@ -84,9 +84,9 @@ const name = (z, ...zeilen) => el('button', { class: 'name', 'aria-expanded': St
 
 function offeneZeile(z) {
   const art = gruppe(z) === 'bestellt' ? 'bestellt' : z.art, h = z.zeit ? alter(z.zeit) : 0;
-  const auftrag = S.an && z.nachschub || z.auftrag ? T('Auftrag: pushen, bis {0} live ist. Bisher {1}.', z.auftrag ? z.auftrag.version : z.hoch, mehrzahl(z.pushes, '1 Push', '{0} Pushes')) : z.pushes > 1 ? T('{0} bisher.', T('{0} Pushes', z.pushes)) : '';
+  const auftrag = (S.an && z.nachschub && z.pushes) || z.auftrag ? T('Auftrag: pushen, bis {0} live ist. Bisher {1}.', z.auftrag ? z.auftrag.version : z.hoch, mehrzahl(z.pushes, '1 Push', '{0} Pushes')) : z.pushes > 1 ? T('{0} bisher.', T('{0} Pushes', z.pushes)) : '';
   return rahmen(z, art, false,
-    name(z, liveText(z), art === 'bestellt' ? T('Auftrag {0}', z.auftrag.version) : T('gepusht {0}, {1}', z.hoch, uhr(z.zeit))),
+    name(z, liveText(z), art === 'bestellt' ? T('Auftrag {0}', z.auftrag.version) : z.zeit && T('gepusht {0}, {1}', z.hoch, uhr(z.zeit))),
     el('div', { class: 'bahn', role: 'img', 'aria-label': z.zeit ? T('gepusht {0}', seit(h)) : T('noch nicht gepusht') }, ...raster(),
       art !== 'bestellt' && z.zeit ? el('div', { class: 'balken' + (h > ende() ? ' drueber' : ''), 'data-zeit': z.zeit, style: { width: pos(h) } }) : null),
     el('div', { class: 'stand' }, el('b', {}, T(WORT[art])),

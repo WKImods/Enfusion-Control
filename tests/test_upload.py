@@ -1,5 +1,5 @@
 """hochladen() from start to end against tests/falsche_workbench.py. Nothing leaves this computer. python tests/test_upload.py"""
-import json, os, pathlib, subprocess, sys, tempfile, time
+import json, os, pathlib, subprocess, sys, tempfile, threading, time
 HIER = pathlib.Path(__file__).parent
 TMP = pathlib.Path(tempfile.mkdtemp(prefix='mit leerzeichen ')); os.environ['ENFUSION_CONTROL_DATEN'] = str(TMP / 'daten')
 sys.path.insert(0, str(HIER.parent)); sys.stdout.reconfigure(encoding='utf-8')
@@ -15,7 +15,7 @@ def gleich(name, a, b):
 
 
 W.ADDONS, W.LOGS, W.PUBLISH, W.CACHE, W.INSTALLIERT = (TMP / n for n in ('addons', 'logs', 'publish', 'cache', 'installiert'))
-W.TAKT, W.NACHLAUF, W.AUFGEBEN = .1, .02, .05
+W.TAKT, W.NACHLAUF, W.AUFGEBEN = .1, .02, .08
 W.WB = pathlib.Path('Z:/gibt/es/nicht.exe')                     # a real Workbench can not even be started from here
 W.start = lambda args: subprocess.Popen('"%s" "%s" %s' % (sys.executable, HIER / 'falsche_workbench.py', args), creationflags=0x08000000)
 os.environ['ENFUSION_TEST_LOGS'] = str(W.LOGS)
@@ -66,6 +66,31 @@ def lebt(pid):
 r, m, a, _ = lauf('haengt'); gleich('hanging after the upload counts as uploaded', r, True); gleich('hanging Workbench was closed', lebt(a['pid']), False)
 r, m, a, _ = lauf('scheitert'); gleich('failed upload', (r, len(m)), (False, 1))
 r, m, a, _ = lauf('tot'); gleich('dead Workbench gives up', r, False); gleich('dead Workbench was closed', lebt(a['pid']), False)
+
+def anders(lage, nach, tat, darf=lambda: True, **mehr):
+    """A push while something happens on this computer: (result, messages, new folders, still running)"""
+    os.environ['ENFUSION_TEST_LAGE'] = lage
+    m, vorher, p = [], set(W.PUBLISH.iterdir()), []
+    echt = W.start; W.start = lambda a: p.append(echt(a)) or p[0]
+    threading.Timer(nach, tat).start()
+    try: r = W.hochladen({**u, **mehr}, lambda x, wichtig=False: m.append(x), darf)
+    except OSError as e: r = repr(e)
+    W.start = echt; time.sleep(1.1)
+    return r, m, len(set(W.PUBLISH.iterdir()) - vorher), lebt(p[0].pid)
+
+
+an = [True]; aus = lambda: an.__setitem__(0, False)
+r, m, neu, da = anders('packt', .8, aus, lambda: an[0]); gleich('switched off while packing: stopped, nothing left behind', (r, m[1:], neu, da), (None, ['Meine Mod 1.1 gestoppt, es wurde nichts hochgeladen'], 0, False)); an[0] = True
+r, m, neu, da = anders('laedt', 1, aus, lambda: an[0]); gleich('switched off while uploading: finishes and says so', (r, m[1:], neu), (True, ['Meine Mod 1.1 lädt schon hoch, dieser Push wird noch fertig', 'Meine Mod 1.1 ist oben, der Workshop verarbeitet'], 1)); an[0] = True
+(mod / 'a.emat').write_text('1'); r, m, neu, da = anders('packt', 1, lambda: (mod / 'a.emat').write_text('halb fertig')); gleich('saved while packing: stopped', (r, m[1:], neu, da), (None, ['Meine Mod 1.1 gestoppt, im Projekt wurde während des Packens gespeichert'], 0, False))
+r, m, neu, da = anders('packt', 1, lambda: (mod / 'notizen.txt').write_text('x')); gleich('saving something that is not packed does not matter', r, True)
+echt = W.abdruck; W.abdruck = lambda q, n=[]: n.append(1) or (_ for _ in ()).throw(OSError('weg')) if n else n.append(1) or echt(q)
+r, m, neu, da = anders('packt', 9, lambda: 0); W.abdruck = echt; gleich('an error in the middle closes the own Workbench', ('weg' in str(r), da, (W.DATEN / '_upload').exists()), (True, False, False))
+(alt / 'previewImage.png').rename(alt / 'previewImage.jpg'); r, m, a, _ = lauf('gut'); gleich('preview picture keeps its ending', a['args'][a['args'].index('-publishAddonPreviewImage') + 1][-4:], '.jpg')
+(W.DATEN / '_upload/mods').mkdir(parents=True); W._winapi.CreateJunction(str(fremd), str(W.DATEN / '_upload/mods/rest')); lauf('gut'); gleich('leftover link of a crash: target stays', (fremd / 'data.pak').read_text(), 'fremd')
+# a program that is ended the hard way takes its Workbench along
+code = "import sys, subprocess, time; sys.path.insert(0, %r); import kern; p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); print(p.pid if kern.festbinden(p) else 0, flush=True); time.sleep(60)" % str(HIER.parent)
+p = subprocess.Popen([sys.executable, '-c', code], stdout=subprocess.PIPE, text=True); kind = int(p.stdout.readline()); gleich('tied process is running', bool(kind) and lebt(kind), True); p.kill(); p.wait(); time.sleep(.5); gleich('and ends with the program', lebt(kind), False)
 gleich('no own process left', len(W.eigene), 0)
-gleich('log is read as real uploads', sum(x[2] for f in W.LOGS.glob('logs_*/console.log') for x in W.log_lesen(f)), 4)
+gleich('log is read as real uploads', sum(x[2] for f in W.LOGS.glob('logs_*/console.log') for x in W.log_lesen(f)), 8)
 print(ok, 'cases ok')

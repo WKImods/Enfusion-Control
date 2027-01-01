@@ -5,7 +5,7 @@ js, html = (H / 'web/app.js').read_text(encoding='utf-8'), (H / 'web/index.html'
 fest = set(re.findall(r"\bT\('((?:[^'\\]|\\.)*)'", js)) | {x for m in re.findall(r"mehrzahl\([^,]+, '([^']+)', '([^']+)'", js) for x in m} | set(re.findall(r": '([^']+)'", re.search(r'const WORT = \{(.*?)\}', js)[1]))
 body = re.sub(r'(?s)<script.*?</script>|<code>.*?</code>|<button id="sprache".*?</button>', '', html[html.index('<body>'):])
 fest |= {re.sub(r'\s+', ' ', x).strip() for x in re.findall(r'>([^<]+)<', body)} | set(re.findall(r'(?:placeholder|aria-label)="([^"]+)"', body)); fest.discard('')
-DEUTSCH = re.compile(r'[äöüßÄÖÜ]|\b(ist|nicht|der|die|das|ein|eine|wird|live|und|auf|von|bis|Push|Auftrag|Fehler|neu)\b')
+DEUTSCH = re.compile(r'[äöüßÄÖÜ]|\b(ist|nicht|der|die|das|ein|eine|wird|live|und|auf|von|bis|Push|Auftrag|Fehler|neu|unbekannt)\b')
 ERLAUBT = re.compile(r'^(\.|%|-|<|https?:|[a-z_]+$|[ ,.:)(]*$)|Arma Reforger|Workshop-Waechter|WorkshopWaechter|geändert \($')
 saetze = set()
 for f in ('kern.py', 'app.py'):

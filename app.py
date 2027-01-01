@@ -30,6 +30,14 @@ def aufmerksam():
         u32.FlashWindowEx(ctypes.byref(FLASHWINFO(ctypes.sizeof(FLASHWINFO), h, 0x2 | 0xC, 0, 0)))     # until it is opened
 
 
+def gewaehlt():
+    try:
+        s = K.laden('einstellungen.json', {}).get('sprache')
+    except K.Kaputt:
+        s = ''
+    return s if s in FRAGE else 'de'
+
+
 def iso(t):
     return t.astimezone().isoformat() if t else None
 
@@ -41,7 +49,7 @@ class Api:
         self._w = K.Waechter(self._melde)
         self._jobs, self._schloss = queue.Queue(), threading.RLock()
         self._seq, self._zeilen, self._log, self._tempo = 1, [], [], None
-        self._sprache = K.laden('einstellungen.json', {}).get('sprache', 'de')
+        self._sprache = gewaehlt()
         self._taetig, self._laedt, self._geprueft, self._fehler, self._nie = '', False, None, '', 0
 
     # ----- worker -----
@@ -61,6 +69,11 @@ class Api:
         if wichtig:
             aufmerksam()
 
+    def _aktuell(self, zeilen):
+        """A click during a round has changed the files, not the rows of that round. The files are right."""
+        m, a = {x['guid']: x for x in K.laden('mods.json', []) if x.get('guid')}, K.laden('auftraege.json', {})
+        return [{**s, 'nachschub': m.get(s['guid'], s).get('nachschub'), 'auftrag': a.get(s['guid'])} for s in zeilen if not m.get(s['guid'], {}).get('aus')]
+
     def _zeile(self, s):
         """One row as plain data for the window."""
         live, a, neu, halb = s['live'], s['auftrag'], s['neu'], s['abbruch']
@@ -69,7 +82,7 @@ class Api:
         pub = live['version'] if live else ''
 
         def lage(u):
-            return 'abgebrochen' if u.get('abbruch') else 'live' if u['version'] == pub else 'war live' if u['version'] in war else 'noch nicht live' if K.vt(u['version']) > K.vt(pub) else 'kam nie live'
+            return 'Version unbekannt' if not u['version'] else 'abgebrochen' if u.get('abbruch') else 'live' if u['version'] == pub else 'war live' if u['version'] in war else 'noch nicht live' if K.vt(u['version']) > K.vt(pub) else 'kam nie live'
         ziel = a['version'] if a else s['hoch']
         return dict(guid=s['guid'], name=s['name'], ghillie=s['ghillie'], live=dict(version=pub, seit=iso(K.zeit(v['live'])) if v else None, gepusht=iso(K.zeit(v['gepusht'])) if v else None) if live else None,
                     hoch=s['hoch'], zeit=iso(s['zeit']), art=s['art'], text=s['text'], grund=s.get('grund', ''), nachschub=bool(s.get('nachschub')),
@@ -77,15 +90,19 @@ class Api:
                     pushes=sum(u['version'] == ziel and not u.get('abbruch') for u in s['uploads']),
                     neu=dict(art=neu['art'], basis=neu['basis'], anzahl=len(neu['dateien']), dateien=neu['dateien'][:60]),
                     abbruch=dict(version=halb['version'], zeit=iso(K.zeit(halb['zeit'])), warum=halb['abbruch']) if halb else None,
-                    uploads=[dict(version=u['version'], zeit=iso(K.zeit(u['zeit'])), notiz=u['notiz'], belegt=bool(u['sicher'] or u.get('abbruch')), lage=lage(u), da=Path(u['ordner']).is_dir()) for u in reversed(s['uploads'])])
+                    uploads=[dict(version=u['version'] or '?', zeit=iso(K.zeit(u['zeit'])), notiz=u['notiz'], belegt=bool(u['sicher'] or u.get('abbruch')), lage=lage(u), da=Path(u['ordner']).is_dir()) for u in reversed(s['uploads'])])
 
     def _zeigen(self, zeilen):
+        zeilen = self._aktuell(zeilen)
         self._neu(zeilen=[self._zeile(s) for s in zeilen], tempo=self._w.tempo_daten(), geprueft=D.datetime.now().strftime('%H:%M'), fehler='', nie=sum(x['art'] == 'nie' and x['guid'] not in {s['guid'] for s in zeilen} for x in self._lokale()))
 
     def _runde(self):
         self._neu(taetig='Lese den Workshop')
         try:
             z = self._w.runde()
+        except K.Kaputt as e:
+            self._neu(fehler=str(e))
+            raise
         except Exception as e:                       # old rows stay on screen, but marked as old, and nothing is pushed
             self._neu(fehler='Der Workshop ist gerade nicht lesbar (%s). Nächster Versuch in %d Minuten.' % (str(e)[:80], RUNDE // 60))
             raise
@@ -136,13 +153,13 @@ class Api:
 
     def sprache(self, wahl):
         if wahl in ('de', 'en'):
-            K.sichern('einstellungen.json', {**K.laden('einstellungen.json', {}), 'sprache': wahl})
+            K.sichern('einstellungen.json', dict(sprache=wahl))
             self._neu(sprache=wahl)
 
     def schalten(self, an):
         if bool(an) != self._w.an:
             self._w.an = bool(an)
-            self._melde('Wächter eingeschaltet' if an else 'Wächter ausgeschaltet, nur noch Anzeige')
+            self._melde('Wächter eingeschaltet' if an else 'Wächter ausgeschaltet' if K.eigene else 'Wächter ausgeschaltet, nur noch Anzeige')
             self._jobs.put('runde')
 
     def pruefen(self):
@@ -213,7 +230,7 @@ def schon_offen():
         u32.ShowWindow(h, 9 if u32.IsIconic(h) else 5)
         u32.SetForegroundWindow(h)
     else:
-        u32.MessageBoxW(None, ALTE[K.laden('einstellungen.json', {}).get('sprache', 'de')] % NAME, NAME, 0x40)
+        u32.MessageBoxW(None, ALTE[gewaehlt()] % NAME, NAME, 0x40)
 
 
 def main(nach_start=None, **fenster):

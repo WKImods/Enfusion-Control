@@ -18,7 +18,7 @@ const EN = {
   '1 Datei': '1 file', '{0} Dateien': '{0} files', '1 Push': '1 push', '{0} Pushes': '{0} pushes', '1 Projekt': '1 project', '{0} Projekte': '{0} projects', '1 Mod': '1 mod', '{0} Mods': '{0} mods', '1 Bild': '1 picture', '{0} Bilder': '{0} pictures',
   '{0} anders als {1}': '{0} different from {1}', '{0} neuer als der Push von {1}': '{0} newer than the push of {1}', 'Update pushen': 'Push update',
   'Version': 'Version', 'Gepusht': 'Pushed', 'Stand': 'State', 'Änderungstext': 'Change note', 'Ordner dieses Pushs öffnen': 'Open the folder of this push',
-  'live': 'live', 'war live': 'was live', 'noch nicht live': 'not live yet', 'kam nie live': 'never went live', 'abgebrochen': 'aborted', '{0}, ohne Beleg im Log': '{0}, no proof in the log',
+  'live': 'live', 'war live': 'was live', 'noch nicht live': 'not live yet', 'kam nie live': 'never went live', 'abgebrochen': 'aborted', 'Version unbekannt': 'version unknown', '{0}, ohne Beleg im Log': '{0}, no proof in the log',
   'Auf diesem Rechner ist kein Push dieser Mod mehr gespeichert.': 'No push of this mod is stored on this computer any more.',
   '{0}. Nur nach Dateidatum geschätzt, weil die Live-Version hier nicht zum Vergleich liegt.': '{0}. Only estimated by file date, because the live version is not here to compare with.',
   'geändert': 'changed', 'neu': 'new', 'gelöscht': 'deleted', 'neuer': 'newer', 'und {0} weitere': 'and {0} more',
@@ -41,6 +41,8 @@ const SATZ = [
   [/^(\S+) hat denselben Inhalt$/, '$1 has the same content'], [/^erwartet gegen (.+)$/, 'expected around $1'], [/^müsste jeden Moment kommen$/, 'should arrive any moment'],
   [/^nicht live, und der Push ist hier nicht belegt$/, 'not live, and there is no proof of the push here'], [/^(\d+) spätere Uploads anderer sind schon live$/, '$1 later uploads of others are live already'], [/^bei anderen kommt auch nichts durch, warten$/, 'nothing gets through for others either, waiting'],
   [/^Upload fehlgeschlagen$/, 'upload failed'], [/^von Hand abgebrochen$/, 'canceled by hand'], [/^Workbench vorher beendet$/, 'Workbench was closed too early'],
+  [/^ein späterer Push ist belegt, aber seine Version ist hier nicht mehr bekannt$/, 'a later push is proven, but its version is not known here any more'], [/^der Vergleich mit anderen Uploads ist gerade nicht möglich$/, 'comparing with other uploads is not possible right now'],
+  [/^live war schon (\S+), der Workshop zeigt das gerade nicht$/, '$1 was live already, the Workshop does not show it right now'], [/^keine Workshop-Seite und kein Push gefunden$/, 'no Workshop page and no push found'],
   // what speaks against a push
   [/^kein eindeutiger Projektordner auf diesem Rechner$/, 'no single project folder on this computer'], [/^im Projekt liegt noch (.+), das darf nicht mit in den Workshop$/, '$1 is still in the project and must not go to the Workshop'],
   [/^die Workshop-Texte fehlen auf diesem Rechner, diese Mod bitte einmal über das Publish-Fenster der Workbench pushen$/, 'the Workshop texts are missing on this computer, please push this mod once through the publish window of the Workbench'],
@@ -59,7 +61,10 @@ const SATZ = [
   [/^Auftrag: (.+) pushen, bis es live ist$/, 'Job: push $1 until it is live'], [/^Auftrag zurückgenommen: (.+)$/, 'Job taken back: $1'], [/^(.+): nichts Neues mehr zu pushen, Auftrag (\S+) beendet$/, '$1: nothing new to push any more, job $2 ended'], [/^(.+?) nicht gepusht: (.+)$/, '$1 not pushed: $P2'],
   [/^(.+) wird hochgeladen$/, '$1 is being uploaded'], [/^(.+) ist oben, der Workshop verarbeitet$/, '$1 is uploaded, the Workshop is processing it'],
   [/^(.+) ist gepusht, warte bis es live ist \(Push (\d+)\)$/, '$1 is pushed, waiting until it is live (push $2)'], [/^(.+) ließ sich nicht pushen, neuer Versuch in (\d+) Minuten \(Push (\d+)\)$/, '$1 could not be pushed, next try in $2 minutes (push $3)'],
-  [/^Wächter eingeschaltet$/, 'Watcher switched on'], [/^Wächter ausgeschaltet, nur noch Anzeige$/, 'Watcher switched off, only showing'], [/^Fehler in dieser Runde: (.*)$/, 'Error in this round: $1'],
+  [/^(.+) gestoppt, es wurde nichts hochgeladen$/, '$1 stopped, nothing was uploaded'], [/^(.+) gestoppt, im Projekt wurde während des Packens gespeichert$/, '$1 stopped, something was saved in the project while packing'], [/^(.+) lädt schon hoch, dieser Push wird noch fertig$/, '$1 is uploading already, this push will still finish'],
+  [/^Die Datei (\S+) ist nicht lesbar\. Bis sie wieder stimmt, wird nichts gepusht und nichts überschrieben\.$/, 'The file $1 cannot be read. Until that is fixed, nothing is pushed and nothing is overwritten.'],
+  [/^Antwort aus einem Zwischenspeicher, (.+) Sekunden alt$/, 'answer out of a cache, $1 seconds old'], [/^Antwort ohne Mod$/, 'answer without a mod'], [/^kein vollständiges Manifest$/, 'no complete manifest'],
+  [/^Wächter ausgeschaltet$/, 'Watcher switched off'], [/^Wächter eingeschaltet$/, 'Watcher switched on'], [/^Wächter ausgeschaltet, nur noch Anzeige$/, 'Watcher switched off, only showing'], [/^Fehler in dieser Runde: (.*)$/, 'Error in this round: $1'],
   [/^Der Workshop ist gerade nicht lesbar \((.*)\)\. Nächster Versuch in (\d+) Minuten\.$/, 'The Workshop cannot be read right now ($1). Next try in $2 minutes.'],
 ];
 let SPRACHE = 'de';
