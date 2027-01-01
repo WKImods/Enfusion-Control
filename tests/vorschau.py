@@ -10,7 +10,7 @@ HIER = pathlib.Path(__file__).parent
 TMP = pathlib.Path(tempfile.mkdtemp(prefix='enfusion_vorschau_'))
 os.environ['ENFUSION_CONTROL_DATEN'] = str(TMP / 'daten')
 sys.path.insert(0, str(HIER.parent)); sys.stdout.reconfigure(encoding='utf-8')
-import kern as K, app as A
+import kern as K, app as A, leiste as L
 from pakschreiber import pak
 
 h = lambda x: D.timedelta(hours=x)
@@ -24,7 +24,22 @@ K.WB = pathlib.Path('Z:/gibt/es/nicht.exe')
 K.TAKT, K.NACHLAUF = .2, .05
 K.start = lambda args: subprocess.Popen('"%s" "%s" %s' % (sys.executable, HIER / 'falsche_workbench.py', args), creationflags=0x08000000)
 K.workbench_offen = lambda: False
-geoeffnet, laut = [], []
+geoeffnet, laut, gefuellt = [], [], []
+L.LAUF, L.FREIGABE = r'Software\EnfusionControlVorschau\Run', r'Software\EnfusionControlVorschau\Approved'      # never the real start of Windows
+# pictures of the Workshop come from a server of our own
+import http.server, io, threading
+from PIL import Image
+def farbe(c):
+    b = io.BytesIO(); Image.new('RGB', (640, 360), c).save(b, 'JPEG'); return b.getvalue()
+class Bilder(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): self.send_response(200); self.send_header('Content-Type', 'image/jpeg'); self.end_headers(); self.wfile.write(farbe({'a': '#5b7a3a', 'b': '#8a6d3b', 'c': '#3d5f73'}.get(self.path[1:2], '#555')))
+    def log_message(self, *a): pass
+cdn = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Bilder); threading.Thread(target=cdn.serve_forever, daemon=True).start(); K.BILDER = 'http://127.0.0.1:%d/' % cdn.server_port
+K.statistik_seite = lambda g: '<li>Rank: <strong>#%d</strong></li><li>Players online: <strong>%d</strong></li><li>Servers: <strong>%d</strong></li><a href="https://reforgermods.com/server/1">%s</a>' % (900, 40, 7, g) if int(g, 16) % 3 == 0 else ''
+# the publish window: a process that does nothing stands for the Workbench
+publish = []
+def fenster_start(args): publish.append((args, subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], creationflags=0x08000000))); return publish[-1][1]
+K.fenster_start = fenster_start; K.formular.oeffne = lambda pid, lebt: time.sleep(1.5) or 1; K.formular.nach_vorn = lambda h: None; K.formular.fuelle = lambda pid, h, v: gefuellt.append(v) or []
 A.webbrowser = type('W', (), dict(open=staticmethod(geoeffnet.append)))
 A.NAME, A.SPERRE = 'Enfusion Control (Vorschau)', 'EnfusionControlVorschau'
 A.aufmerksam = lambda: laut.append(1)
@@ -52,7 +67,7 @@ def projekt(ordner, guid, name, anders=0):
 
 def im_workshop(guid, name, versionen, autor=K.AUTOR['id'], wer=K.AUTOR['name']):
     v = [dict(version=n, createdAt=iso(NUN - h(a + 2)), updatedAt=iso(NUN - h(a)), published=True) for n, a in versionen]
-    shop[guid] = dict(id=guid, name=name, summary='', tags=[dict(name='GHILLIE')] if 'Adaptive' in name else [], author=dict(id=autor, username=wer), currentVersionNumber=versionen[0][0], createdAt=v[0]['createdAt'], updatedAt=v[0]['updatedAt'], versions=v)
+    shop[guid] = dict(id=guid, name=name, summary='Erfundener Kurztext zu %s.' % name, description='Erfundene Beschreibung\nmit zwei Zeilen', license='Arma Public License (APL)', downloads=1000 + len(name) * 37, averageRating=.8, ratingCount=12, currentVersionSize=5e6, gameVersion='1.6.0', previews=[dict(url=K.BILDER + 'a.jpg', thumbnails={'image/jpeg': [dict(url=K.BILDER + 'a.jpg', width=640)]})], screenshots=[dict(url=K.BILDER + 'b.jpg')] if name == 'Wookie_Ghilliesuit' else [], tags=[dict(name='CHARACTERS')] + ([dict(name='GHILLIE')] if 'Adaptive' in name else []), author=dict(id=autor, username=wer), currentVersionNumber=versionen[0][0], createdAt=v[0]['createdAt'], updatedAt=v[0]['updatedAt'], versions=v)
 
 
 for i, (name, live, pushes, anders) in enumerate(MODS):
@@ -68,6 +83,7 @@ for i, (name, live, pushes, anders) in enumerate(MODS):
         (K.CACHE / g / 'manifest.json').write_text(json.dumps(dict(asset=dict(id=g, name=name, version='0'), files=[]))); (K.CACHE / g / 'previewImage.png').write_text('bild')
         os.utime(K.CACHE / g / 'manifest.json', (1, 1))
 for i, n in enumerate(('Wookie Silencer', 'Wookie_Billboard')): projekt(n, GUID(50 + i), n)
+(K.ADDONS / 'Wookie_Billboard/Scripts/WorkbenchGame/EnfusionMCP').mkdir(parents=True); (K.ADDONS / 'Wookie Silencer/thumbnail.png').write_bytes(farbe('#9a5b2f'))
 projekt('NastySKS', GUID(60), 'Nasty SKS'); im_workshop(GUID(60), 'Nasty SKS', [('0.0.3', 5000)], 'fremd', 'BooNasty')
 im_workshop(GUID(61), 'Ghillie vom falschen WallBangZ', [('1.0.0', 50)], 'faelschung', 'WallBangZ')
 
@@ -79,7 +95,7 @@ def seite(pfad=''):
         return dict(assets=dict(count=len(shop), rows=list(shop.values())))
     if pfad[1:17] not in shop:
         raise urllib.error.HTTPError(pfad, 404, 'nicht da', {}, None)
-    return dict(asset=shop[pfad[1:17]])
+    return dict(asset=shop[pfad[1:17]], getAssetDownloadTotal=dict(total=1000 + int(pfad[1:17], 16) % 97 * 37))
 
 
 K.seite = seite
@@ -128,10 +144,18 @@ def pruefen(f, api):
         js(zeile('Wookie Modular') + ".querySelector('.name').click()"); warte('details close', "!document.querySelector('.mehr')")
         js(zeile('WOOKIE_GHILLIE_CHAOS') + ".querySelector('.klein-schalter').click()"); warte('pushing forbidden for one mod', zeile('WOOKIE_GHILLIE_CHAOS') + ".querySelector('.klein-schalter').getAttribute('aria-checked')=='false'")
         assert [m['nachschub'] for m in K.laden('mods.json', []) if m['name'] == 'WOOKIE_GHILLIE_CHAOS'] == [False]
-        js(zeile('Wookie_Ghilliesuit') + ".querySelector('.knopf').click()"); warte('push window explains why not', "document.getElementById('push').open&&document.getElementById('push-hindernis').textContent.includes('Texte fehlen')&&document.getElementById('push-ok').hidden"); time.sleep(.3); bild('3_push_geht_nicht')
-        js("document.querySelector('#push [value=zu]').click()"); warte('push window closes', "!document.getElementById('push').open")
-        js(zeile('Wookie_Ghillieboots') + ".querySelector('.knopf').click()"); warte('push window suggests the next version', "document.getElementById('push').open&&document.getElementById('push-version').value=='1.4.17'")
-        js("document.getElementById('push-version').value='1.4.16';document.getElementById('push-ok').click()"); warte('too low a version is refused', "document.getElementById('push-hindernis').textContent.includes('höher sein als 1.4.16')")
+        js(zeile('Wookie_Ghilliesuit') + ".querySelector('.knopf').click()"); warte('push window holds the page', "document.getElementById('push').open&&document.getElementById('push-kurz').value.startsWith('Erfundener Kurztext')&&document.querySelectorAll('#push-galerie img').length==1&&document.querySelector('#push-kategorien [aria-pressed=true]').textContent=='CHARACTERS'")
+        warte('it says that only the publish window works for this one', "document.getElementById('push-weg').textContent.startsWith('Diese Mod geht gerade nur über das Publish-Fenster')&&document.getElementById('push-ok').textContent=='Publish-Fenster ausfüllen'"); time.sleep(.3); bild('3_push')
+        js("document.getElementById('push-seite').open=true"); f.create_file_dialog = lambda *a, **b: [str(TMP / 'neu.png')]; (TMP / 'neu.png').write_bytes(farbe('#aa3344'))
+        js("document.querySelector('#push-galerie .knopf').click()"); warte('picture added', "document.querySelectorAll('#push-galerie img').length==2"); js("document.querySelector('#push-galerie figure button').click()"); warte('picture removed', "document.querySelectorAll('#push-galerie img').length==1&&document.querySelector('#push-galerie img').src.startsWith('data:image/png')")
+        js("(()=>{const k=document.getElementById('push-kurz');k.value='x'.repeat(1025);k.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('push-ok').click()})()"); warte('too long a text is refused', "document.getElementById('push-hindernis').textContent.includes('1025 von höchstens 1024')&&document.querySelector('[data-zaehler=kurz]').classList.contains('fehler')")
+        js("(()=>{const k=document.getElementById('push-kurz');k.value='Besserer Kurztext';k.dispatchEvent(new Event('input',{bubbles:true}))})()"); warte('changed text is named', "document.getElementById('push-weg').textContent.includes('Publish-Fenster an: Kurztext.')"); js("document.getElementById('push').scrollTop=250"); time.sleep(.3); bild('3b_push_seite')
+        js("document.getElementById('push-ok').click()"); warte('publish window is being prepared', "!document.getElementById('push').open&&document.getElementById('formular').textContent.includes('Wookie_Ghilliesuit 1.3.28')"); warte('ready, Publish stays with the person', "document.getElementById('formular').textContent.includes('drück auf Publish')", 20); time.sleep(.2); bild('3c_fenster_bereit')
+        v = gefuellt[0]; assert (v['kurz'], v['version'], 'lang' in v, v['bilder'].count('\n'), pathlib.Path(v['bilder']).read_bytes()) == ('Besserer Kurztext', '1.3.28', False, 0, farbe('#aa3344')), v
+        d = K.LOGS / 'logs_fenster'; d.mkdir(); (d / 'console.log').write_text('CLI Params: -wbModule ResourceManager -run -gproj %s\nProject uploaded successfully' % (K.ADDONS / 'Wookie_Ghilliesuit/addon.gproj')); warte('upload out of the publish window is noticed', "document.getElementById('formular').textContent.includes('ist oben')")
+        publish[0][1].kill(); warte('closed again', "document.getElementById('formular').hidden"); (d / 'console.log').unlink(); d.rmdir()
+        js(zeile('Wookie_Ghillieboots') + ".querySelector('.knopf').click()"); warte('push window suggests the next version', "document.getElementById('push').open&&document.getElementById('push-version').value=='1.4.17'&&document.getElementById('push-ok').textContent=='Auftrag anlegen'")
+        js("document.getElementById('push-version').value='1.4.16';document.getElementById('push-version').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))"); warte('too low a version is refused, Enter sends instead of closing', "document.getElementById('push-hindernis').textContent.includes('höher sein als 1.4.16')")
         js("document.getElementById('push-version').value='1.5.0';document.getElementById('push-notiz').value='Neue Farbe'"); time.sleep(.3); bild('4_push')
         js("document.getElementById('push-ok').click()"); warte('order waits', text('Wookie_Ghillieboots', 'startet, sobald der Wächter an ist'))
         assert not pushes(), 'pushed while switched off'
@@ -146,7 +170,11 @@ def pruefen(f, api):
         js("document.getElementById('an').click()"); warte('switched off', "document.getElementById('an-titel').textContent=='Wächter ist aus'"); time.sleep(.5); warte('idle again', "document.getElementById('taetig').hidden", 30); bild('6_danach')
         js(zeile('Wookie Adaptive') + ".querySelector('.name').click()"); js("[...document.querySelectorAll('.mehr .knopf')].find(b=>b.textContent.startsWith('Workshop')).click()"); time.sleep(.3); assert geoeffnet and '?t=' in geoeffnet[0]
         js("document.querySelector('[data-sicht=mods]').click()"); warte('mods view', "document.querySelectorAll('#mods-da .eintrag').length==12&&document.querySelectorAll('#mods-lokal .eintrag').length==3")
-        warte('foreign project is named', "document.getElementById('mods-lokal').textContent.includes('gehört BooNasty, wird nie gepusht')"); time.sleep(.3); bild('7_mods')
+        warte('foreign project is named', "document.getElementById('mods-lokal').textContent.includes('gehört BooNasty, wird nie gepusht')&&document.querySelectorAll('#mods-lokal .knopf').length==2"); time.sleep(.3); bild('7_mods')
+        lokal = lambda n: "[...document.querySelectorAll('#mods-lokal .eintrag')].find(m=>m.textContent.includes('%s')).querySelector('.knopf').click()" % n
+        js(lokal('Silencer')); warte('first version: open form with a hint', "document.getElementById('push').open&&document.getElementById('push-seite').open&&document.getElementById('push-info').textContent.startsWith('Diese Mod war noch nie im Workshop')&&document.getElementById('push-version').value=='1.0.0'&&document.getElementById('push-name').value=='Wookie Silencer'&&document.getElementById('push-notiz-feld').hidden"); time.sleep(.3); bild('7b_erste_version')
+        js("document.getElementById('push-ok').click()"); warte('first version: what is missing is named', "document.getElementById('push-hindernis').textContent=='Es fehlt noch: Kategorien, Kurztext, Beschreibung.'"); js("document.querySelector('#push [value=zu]').click()")
+        js(lokal('Billboard')); warte('hard reason: nothing but the explanation', "document.getElementById('push').open&&document.getElementById('push-hindernis').textContent.includes('EnfusionMCP')&&document.getElementById('push-ok').hidden&&document.getElementById('push-felder').hidden"); time.sleep(.3); bild('7c_geht_nicht'); js("document.querySelector('#push [value=zu]').click()")
         js("document.querySelector('[aria-label=\"Simple_Ricehat überwachen\"]').click()"); warte('mod not watched any more', "!document.getElementById('lage').textContent.includes('Ricehat')", 30)
         js("document.querySelector('[data-sicht=protokoll]').click()"); warte('log view', "document.querySelectorAll('#log li').length>5"); time.sleep(.3); bild('8_protokoll')
         # English: every view once, no German word may be left (notes and the log path stay as they are)
@@ -154,11 +182,11 @@ def pruefen(f, api):
         def englisch(wo):
             rest = js(deutsch(wo)); assert not rest, 'German left in %s: %s' % (wo, rest); ok[0] += 1; print('ok   no German left in', wo)
         js("document.getElementById('sprache').click()"); warte('switched to English', "document.documentElement.lang=='en'&&document.getElementById('sprache').textContent=='Deutsch'&&document.getElementById('an-titel').textContent=='Watcher is off'")
-        assert K.laden('einstellungen.json', {}) == {'sprache': 'en'}, 'choice is stored'
+        assert K.laden('einstellungen.json', {})['sprache'] == 'en', 'choice is stored'
         englisch('log'); warte('log in English', "document.getElementById('log').textContent.includes('2.1.0 is live now, job done after 3 pushes')"); time.sleep(.3); bild('10_en_log')
         js("document.querySelector('[data-sicht=mods]').click()"); warte('mods in English', "document.getElementById('mods-lokal').textContent.includes('belongs to BooNasty, never pushed')&&document.getElementById('mods-titel').textContent.includes('by WallBangZ')&&document.getElementById('suche').placeholder=='Name or GUID'"); englisch('mods'); time.sleep(.3); bild('11_en_mods')
         js("document.querySelector('[data-sicht=lage]').click()"); js(zeile('Wookie Modular') + ".querySelector('.name').click()"); warte('details in English', "document.querySelector('.mehr').textContent.includes('Change note')&&document.querySelector('.mehr').textContent.includes('not live yet')"); englisch('lage'); time.sleep(.3); bild('12_en_uebersicht')
-        js(zeile('Wookie Modular') + ".querySelector('.name').click()"); js(zeile('Wookie_Ghilliesuit') + ".querySelector('.knopf').click()"); warte('push window in English', "document.getElementById('push').open&&document.getElementById('push-hindernis').textContent.startsWith('Not possible right now: the Workshop texts are missing')"); englisch('push'); time.sleep(.3); bild('13_en_push')
+        js(zeile('Wookie Modular') + ".querySelector('.name').click()"); js(zeile('Wookie_Ghilliesuit') + ".querySelector('.knopf').click()"); warte('push window in English', "document.getElementById('push').open&&document.getElementById('push-weg').textContent.startsWith('This mod currently only works')"); js("document.getElementById('push-kurz').value=document.getElementById('push-lang').value='';document.getElementById('push-seite').open=true"); englisch('push'); time.sleep(.3); bild('13_en_push')
         js("document.querySelector('#push [value=zu]').click()")
         js("document.querySelector('[data-sicht=lage]').click()"); K.seite = lambda p='': 1 / 0; js("document.getElementById('pruefen').click()"); warte('Workshop down is said, rows stay', "!document.getElementById('fehler').hidden&&document.querySelectorAll('#lage .mod').length>5", 30)
         warte('the error is English too', "document.getElementById('fehler').textContent.startsWith('The Workshop cannot be read right now')")
@@ -166,9 +194,24 @@ def pruefen(f, api):
         js("document.getElementById('sprache').click()"); warte('back to German', "document.documentElement.lang=='de'&&document.getElementById('an-titel').textContent=='Wächter ist aus'&&document.querySelector('[data-sicht=protokoll]').textContent=='Protokoll'&&document.getElementById('fehler').textContent.startsWith('Der Workshop ist gerade')&&document.getElementById('titel').textContent.includes('unterwegs')")
         time.sleep(.3); bild('14_klein_de'); warte('nothing sticks out sideways in German', 'document.documentElement.scrollWidth<=innerWidth'); assert K.laden('einstellungen.json', {})['sprache'] == 'de'
         assert laut, 'important messages must be noticed'
+        # the symbol next to the clock
+        from System import Action
+        s = api._symbol; gui = lambda was: f.native.Invoke(Action(was)); klick = lambda p: gui(lambda: s.punkte[p].PerformClick()); lies = lambda p: (gui(lambda: s.zeigen(True)), s.punkte[p])[1]
+        def sym(name, a, b=True): assert a == b, (name, a, b); ok[0] += 1; print('ok  ', name)
+        sym('symbol is there and says the watcher is off', (s.icon.Visible, 'Wächter ist aus' in s.icon.Text, lies('schalten').Text), (True, True, 'Wächter einschalten')); K.seite = lambda p='': 1 / 0
+        klick('schalten'); sym('switched on from there', api._w.an and lies('schalten').Text == 'Wächter ausschalten'); klick('schalten'); sym('and off', not api._w.an)
+        klick('minimiert'); sym('start minimized is stored', (K.laden('einstellungen.json', {})['start'], lies('minimiert').Checked, s.punkte['normal'].Checked), ('minimiert', True, False))
+        sym('start with Windows is off at first', lies('windows').Checked, False); klick('windows'); sym('on by a click', lies('windows').Checked and L.autostart()); klick('windows'); sym('off by the next', L.autostart(), False)
+        u = ctypes.windll.user32; da = lambda: bool(u.IsWindowVisible(ctypes.c_void_p(u.FindWindowW(None, A.NAME)))); u.FindWindowW.restype = ctypes.c_void_p
+        klick('weiter'); u.PostMessageW(ctypes.c_void_p(u.FindWindowW(None, A.NAME)), 0x10, 0, 0); time.sleep(1); sym('closing keeps it running next to the clock', (da(), s.icon.Visible), (False, True)); klick('auf'); time.sleep(.5); sym('open brings it back', da()); klick('weiter')
         print(ok[0], 'window checks ok')
     except Exception as e:
-        print('FEHLER', repr(e)); bild('fehler')
+        import traceback; traceback.print_exc(); print('FEHLER', repr(e)); bild('fehler')
+    for a, p in publish: p.kill()
+    import winreg
+    for x in (L.LAUF, L.FREIGABE, r'Software\EnfusionControlVorschau'):
+        try: winreg.DeleteKey(winreg.HKEY_CURRENT_USER, x)
+        except OSError: pass
     f.destroy()
 
 

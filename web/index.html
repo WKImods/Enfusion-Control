@@ -26,8 +26,10 @@
     <p id="tempo"></p>
     <p id="fehler" class="fehler" hidden></p>
     <div class="taetig" id="taetig" hidden><i></i><span></span></div>
+    <p id="formular" class="formular" role="status" hidden></p>
     <button id="pruefen" class="knopf">Jetzt prüfen</button>
   </section>
+  <div class="ordnen"><label>Sortieren nach <select data-sortierung></select></label><button class="knopf" data-richtung></button></div>
   <section id="offen" hidden>
     <h2>Gepusht, noch nicht live</h2>
     <div class="reihe skala" aria-hidden="true">
@@ -42,8 +44,8 @@
 
 <main id="mods" hidden>
   <section class="kopf"><h1 id="mods-titel"></h1><p>Die Liste kommt aus dem Workshop und ergänzt sich selbst. Entscheidend ist das Konto, nicht der Name: Mods anderer Autoren werden nie gepusht.</p></section>
-  <input id="suche" type="search" placeholder="Name oder GUID" aria-label="Mods durchsuchen">
-  <div class="eintrag spalten" aria-hidden="true"><span>Mod</span><span>Live</span><span>Projekt auf diesem Rechner</span><span>Überwachen</span><span>Pushen, bis live</span></div>
+  <div class="leiste"><input id="suche" type="search" placeholder="Name oder GUID" aria-label="Mods durchsuchen"><div class="ordnen"><label>Sortieren nach <select data-sortierung></select></label><button class="knopf" data-richtung></button></div></div>
+  <div class="eintrag spalten" aria-hidden="true"><span>Mod</span><span>Live</span><span>Live seit</span><span>Downloads</span><span>Projekt auf diesem Rechner</span><span>Überwachen</span><span>Pushen, bis live</span></div>
   <div id="mods-da"></div>
   <h2>Nur auf diesem Rechner</h2>
   <div id="mods-lokal"></div>
@@ -58,15 +60,27 @@
   <form method="dialog">
     <h2 id="push-titel"></h2>
     <p id="push-info"></p>
-    <p id="push-hindernis" class="fehler" hidden></p>
     <div id="push-felder">
-      <label>Neue Version<input id="push-version" autocomplete="off" spellcheck="false"></label>
-      <label>Änderungstext für die Workshop-Seite<textarea id="push-notiz" rows="6" placeholder="Was ist neu?"></textarea></label>
-      <p class="leise" id="push-hinweis"></p>
+      <div class="zeile"><label>Version<input id="push-version" autocomplete="off" spellcheck="false"></label>
+      <label class="breit" id="push-notiz-feld">Änderungstext<textarea id="push-notiz" rows="4" placeholder="Was ist neu?"></textarea></label></div>
+      <details id="push-seite">
+        <summary>Workshop-Seite: Name, Bilder, Texte, Kategorien, Lizenz</summary>
+        <label>Name<input id="push-name" maxlength="30" autocomplete="off" spellcheck="false"></label>
+        <fieldset><legend>Vorschaubild</legend><div id="push-vorschau" class="bilder"></div></fieldset>
+        <fieldset><legend>Galerie</legend><div id="push-galerie" class="bilder"></div></fieldset>
+        <label>Kurztext <span class="zaehler" data-zaehler="kurz"></span><textarea id="push-kurz" rows="2"></textarea></label>
+        <label>Beschreibung <span class="zaehler" data-zaehler="lang"></span><textarea id="push-lang" rows="8"></textarea></label>
+        <fieldset><legend>Kategorien</legend><div id="push-kategorien" class="marken"></div></fieldset>
+        <label>Tags, mit Leerzeichen getrennt<input id="push-tags" autocomplete="off" spellcheck="false"></label>
+        <div class="zeile"><label class="breit">Lizenz<select id="push-lizenz"></select></label><label>Sichtbarkeit<select id="push-sichtbar"></select></label></div>
+      </details>
     </div>
-    <div class="knoepfe"><button type="button" class="knopf haupt" id="push-ok">Auftrag anlegen</button><button class="knopf" value="zu">Abbrechen</button></div>
+    <p id="push-weg"></p>
+    <p id="push-hindernis" class="fehler" role="alert" hidden></p>
+    <div class="knoepfe"><button type="button" class="knopf haupt" id="push-ok"></button><button class="knopf" value="zu">Abbrechen</button></div>
   </form>
 </dialog>
+<div id="blick" role="tooltip" hidden></div>
 <script src="sprache.js"></script>
 <script src="app.js"></script>
 </body>

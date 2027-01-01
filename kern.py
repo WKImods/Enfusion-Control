@@ -4,9 +4,10 @@ No window code in here. Grown out of Workshop_Waechter/waechter.py, its made-up 
 
 python kern.py --liste          overview as text, uploads nothing
 """
-import _winapi, ctypes, datetime as D, hashlib, itertools, json, os, re, shutil, statistics, struct, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
+import _winapi, ctypes, datetime as D, hashlib, html, itertools, json, os, re, shutil, statistics, struct, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import formular
 
 ORDNER = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).parent.resolve()
 DATEN = Path(os.environ.get('ENFUSION_CONTROL_DATEN') or ORDNER / 'daten')
@@ -18,16 +19,21 @@ CACHE = Path(os.environ['LOCALAPPDATA']) / 'Temp/Arma Reforger Workbench/Publish
 WB = Path('D:/SteamLibrary/steamapps/common/Arma Reforger Tools/Workbench/ArmaReforgerWorkbenchSteamDiag.exe')
 SPIEL = Path('D:/SteamLibrary/steamapps/common/Arma Reforger')
 SEITE = 'https://reforger.armaplatform.com/workshop'
+STATISTIK = 'https://reforgermods.com/mod'
+BILDER = 'https://ar-gcp-cdn.bistudio.com/'      # pictures are only ever loaded from there
 BASIS = '58D0FB3206B6F859'          # base game, always there
 AUTOR = dict(id='c388a0b0-1a6d-4dc9-b4c9-f6f1064020a5', name='WallBangZ')      # the id decides, a name can be copied
 MIN_STUNDEN = 3.0                   # never lost before this age
 UEBERHOLT = 3                       # later uploads of others that must be public already
 PAUSE = 30                          # minutes between two attempts for the same version, also after a failed one
 NACHLAUF = 5                        # minutes after the upload until the own Workbench is closed
+AUFFRISCHEN = 60                    # minutes until the numbers of a mod are read again
 AUFGEBEN = 30                       # minutes without a finished upload until the own Workbench is closed
 TAKT = 3                            # seconds between two looks at the running Workbench
 # file types that end up in data.pak, counted in all packs on this computer; sources like .fbx or .png do not
 PACKBAR = set('.edds .et .ntile .emat .xob .ttile .c .anm .conf .wav .acp .ptc .layer .asi .layout .json .agf .ent .agr .pap .gamemat .aw .ast .siga .snd .sig .imageset .ct .fnt .nmn .topo .terr .bt .ettf .vhcsurf .ragdoll .smap .xml .physmat .asy .afm .smd .ae .aex'.split())
+ERSTE = 'die Mod wurde noch nie über den Workshop veröffentlicht, deshalb gibt es dort keine Bilder, keine Beschreibung und keine Lizenz. Trag das unter „Erste Version pushen“ ein'
+NEUE_TEXTE = 'mit diesem Push kamen neue Angaben für die Workshop-Seite (%s), die nimmt die Workbench nur im Publish-Fenster. Bitte noch einmal über „Update pushen“'
 UTC = D.timezone.utc
 schreiben = threading.RLock()       # the window and the worker both change the json files
 eigene = set()                      # Workbench processes started from here, nothing else is ever closed
@@ -116,10 +122,10 @@ def seite(pfad=''):
 def frisch(guid):
     """Page data of a mod, None when it is not public. A page without a mod on it is a disturbance, not an answer."""
     try:
-        a = seite('/' + guid).get('asset')
-        if not a:
+        s = seite('/' + guid)
+        if not s.get('asset'):
             raise OSError('Antwort ohne Mod')
-        return a
+        return {**s['asset'], 'downloads': (s.get('getAssetDownloadTotal') or {}).get('total')}
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
@@ -143,7 +149,32 @@ def karte(a):
     text = ' '.join([a['name'], a.get('summary') or '', *(t['name'] for t in a.get('tags') or [])]).lower()
     v = [dict(version=x['version'], gepusht=x['createdAt'], live=x['updatedAt']) for x in a.get('versions') or [] if x.get('published')]
     return dict(name=a['name'], version=a.get('currentVersionNumber') or '', versionen=v[:30], autor=a['author']['username'], mein=a['author']['id'] == AUTOR['id'],
-                bilder=len(a.get('screenshots') or []), ghillie='ghillie' in text, geaendert=a['updatedAt'], gelesen=jetzt().isoformat())
+                bilder=len(a.get('screenshots') or []), ghillie='ghillie' in text, geaendert=a['updatedAt'], gelesen=jetzt().isoformat(), info=angaben(a))
+
+
+def texte(a):
+    """The page as the publish window shows it: categories are the tags it offers as a list, all others are typed in."""
+    t = [x['name'] for x in a.get('tags') or []]
+    return dict(name=a.get('name') or '', kategorien=[x for x in formular.KATEGORIEN if x in t], tags=' '.join(x for x in t if x not in formular.KATEGORIEN), lizenz=a.get('license') or formular.LIZENZEN[0],
+                sichtbar='Test' if a.get('private') else 'Unlisted' if a.get('unlisted') else 'Public', kurz=(a.get('summary') or '').replace('\r', ''), lang=(a.get('description') or '').replace('\r', ''))
+
+
+def anders(a, b):
+    """Names of the page texts in b that differ from a. Order of tags and blank space around a text do not count."""
+    gleich = lambda x: sorted(x) if isinstance(x, list) else ' '.join(str(x).split())
+    return [n for k, n in SEITE_FELDER.items() if k in b and (sorted(a[k].upper().split()) != sorted(b[k].upper().split()) if k == 'tags' else gleich(a[k]) != gleich(b[k]))]
+
+
+SEITE_FELDER = dict(name='Name', kategorien='Kategorien', tags='Tags', lizenz='Lizenz', sichtbar='Sichtbarkeit', kurz='Kurztext', lang='Beschreibung')
+
+
+def angaben(a):
+    """What the page tells about a mod besides its versions. Everything may be missing."""
+    klein = [x for b in (a.get('previews') or [])[:1] for y in (b.get('thumbnails') or {}).values() for x in y if x.get('width', 0) >= 400]
+    bild = min(klein, key=lambda x: x['width'])['url'] if klein else ''
+    return dict(text=a.get('summary') or '', bild=bild if bild.startswith(BILDER) else '', downloads=a.get('downloads'), bewertung=a.get('averageRating'), stimmen=a.get('ratingCount') or 0,
+                groesse=a.get('currentVersionSize'), spielversion=a.get('gameVersion') or '', erstellt=a.get('createdAt'), lizenz=a.get('license') or '', szenarien=len(a.get('scenarios') or []),
+                tags=[t['name'] for t in a.get('tags') or []], braucht=[(d.get('asset') or {}).get('name') or '?' for d in a.get('dependencies') or []])
 
 
 def tempo():
@@ -151,6 +182,44 @@ def tempo():
     r = [x for p in (1, 2, 3) for x in seite('?sort=newest&page=%d' % p)['assets']['rows']]
     r = {x['id']: (zeit(x['createdAt']), zeit(x['updatedAt'])) for x in r if x.get('currentVersionNumber') == '1.0.0'}
     return sorted(v for v in r.values() if v[1] - v[0] < D.timedelta(hours=24))
+
+
+# ---------- players and servers, from reforgermods.com ----------
+def statistik_seite(guid):
+    """The public page of a mod there. Its robots.txt allows these pages and closes /api/ to programs, so nothing else is asked."""
+    return urllib.request.urlopen(urllib.request.Request('%s/%s' % (STATISTIK, guid), headers={'User-Agent': 'Mozilla/5.0'}), timeout=30).read().decode('utf-8', 'replace')
+
+
+def statistik_lesen(t, guid):
+    """{} when the site does not list the mod, which is normal for mods no server is running."""
+    w = {html.unescape(k): v for k, v in re.findall(r'<li>([^<:]+): <strong>([^<]*)</strong></li>', t)}
+    if guid not in t or 'Servers' not in w:
+        return {}
+    zahl = lambda n: int(re.sub(r'\D', '', w.get(n, '')) or 0)
+    s = re.findall(r'<li><a href="https://reforgermods\.com/server/\d+">(.*?)</a> <code>\d+</code> — (\d+)/(\d+) players(?: · (.*?))?</li>', t, re.S)
+    mit = re.findall(r'<li><a href="https://reforgermods\.com/mod/[0-9A-F]{16}">(.*?)</a>', t, re.S)
+    return dict(rang=zahl('Rank'), spieler=zahl('Players online'), server=zahl('Servers'), liste=[dict(name=html.unescape(n)[:120], spieler=int(a), plaetze=int(b), szenario=html.unescape(k)[:80]) for n, a, b, k in s[:5]],
+                mit=[html.unescape(x)[:80] for x in mit[:3]])
+
+
+def statistiken(guids, melde=lambda s: None):
+    """Brings statistik.json up to date, one page after the other and every mod at most once an hour: the site counts hourly itself.
+    Only for show: whatever goes wrong here keeps the old numbers and never stops a push."""
+    try:
+        s = laden('statistik.json', {})
+    except Kaputt:
+        s = {}
+    alt = (jetzt() - D.timedelta(minutes=AUFFRISCHEN)).isoformat()
+    for g in [g for g in guids if s.get(g, {}).get('versucht', '') < alt]:
+        try:
+            s[g] = {**statistik_lesen(statistik_seite(g), g), 'gelesen': jetzt().isoformat()}
+        except Exception:
+            s.setdefault(g, {})
+        s[g]['versucht'] = jetzt().isoformat()
+        sichern('statistik.json', s)
+        melde(dict(s))
+        time.sleep(.4)
+    return s
 
 
 # ---------- own uploads ----------
@@ -164,6 +233,17 @@ def manifest(ordner):
                     bilder=len(a.get('screenshots') or []), braucht=[d.get('assetId') or d.get('id') for d in a.get('dependencies') or []])
     except (KeyError, TypeError, AttributeError) as e:
         raise ValueError('kein vollständiges Manifest') from e
+
+
+def manifest_texte(ordner):
+    """Page texts a push went out with, None when its manifest does not hold any."""
+    try:
+        a = json.loads((Path(ordner) / 'manifest.json').read_text(encoding='utf-8-sig'))['asset']
+        r = texte({**a, 'tags': [dict(name=x) for x in a.get('tags') or []]})
+        da = dict(name='name', kategorien='tags', tags='tags', lizenz='license', sichtbar='unlisted', kurz='summary', lang='description')
+        return {k: v for k, v in r.items() if da[k] in a} if 'summary' in a or 'description' in a else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def log_lesen(f, nur_gepackt=None):
@@ -286,7 +366,7 @@ def stand(pub, ups, welt, nun):
     ziel = max(offen, key=lambda u: (vt(u['version']), u['zeit']))
     t = max(zeit(u['zeit']) for u in offen)          # any of them may still come through, so the last one counts
     r.update(hoch=ziel['version'], zeit=t, ziel=ziel)
-    if ziel['hash'] and any(u['version'] == pub and u['hash'] == ziel['hash'] for u in ups):
+    if ziel['hash'] and any(u['version'] == pub and u['hash'] == ziel['hash'] and u['zeit'] > ziel['zeit'] for u in ups):      # pushed after the live one it brings new pictures or texts
         return {**r, 'text': '%s hat denselben Inhalt' % ziel['version']}
     dauer = stunden(welt)
     alter = (nun - t).total_seconds() / 3600
@@ -495,30 +575,42 @@ def bilder(ordner):
 
 
 def vorschaubild(u):
+    if u.get('vorschau'):
+        return next((p for p in [Path(u['vorschau'])] if p.is_file()), None)
     q = quelle(u['guid'])
     return next((p for p in (*sorted(Path(u['ordner']).glob('previewImage.*')), Path(u['ordner'], 'thumbnail.png'), q and q / 'thumbnail.png') if p and p.exists()), None)
 
 
-def hindernis(u, neu=False):
-    """Everything that speaks against a push and can be seen on this computer. '' means nothing is in the way.
-    neu: a new version, otherwise the repeat of an upload, which must still have the same content."""
-    q = quelle(u['guid'])
+def sperre(guid):
+    """What speaks against every push of a project, also through the publish window."""
+    q = quelle(guid)
     if not q:
         return 'kein eindeutiger Projektordner auf diesem Rechner'
     for rest in [q / 'data.pak', *q.glob('[Ss]cripts/WorkbenchGame/EnfusionMCP')]:
         if rest.exists():
             return 'im Projekt liegt noch %s, das darf nicht mit in den Workshop' % rest.relative_to(q)
-    if not (CACHE / u['guid'] / 'manifest.json').exists():      # the page texts only live there
-        return 'die Workshop-Texte fehlen auf diesem Rechner, diese Mod bitte einmal über das Publish-Fenster der Workbench pushen'
     for g in braucht(q):
         if not quelle(g) and not installiert(g)[0]:
             return 'eine Mod, die sie braucht, fehlt auf diesem Rechner: ' + g
+    return ''
+
+
+def hindernis(u, neu=False):
+    """Everything that speaks against a push without the publish window and can be seen on this computer. '' means nothing is in the way.
+    neu: a new version, otherwise the repeat of an upload, which must still have the same content."""
+    grund, q = sperre(u['guid']), quelle(u['guid'])
+    if grund:
+        return grund
+    if not (CACHE / u['guid'] / 'manifest.json').exists():      # without the last publish the Workbench may not know the page
+        return 'die Workshop-Texte fehlen auf diesem Rechner, bitte einmal über „Update pushen“ gehen'
     if not vorschaubild(u):
         return 'das Vorschaubild fehlt auf diesem Rechner'
+    if 'galerie' in u:                               # chosen in the push window, copied to our own folder
+        return '' if all(Path(f).is_file() for f in u['galerie']) else 'die ausgewählten Bilder sind nicht mehr da, bitte neu beauftragen'
     da = len(bilder(u['ordner']))
     soll = laden('karten.json', {}).get(u['guid'], {}).get('bilder', 0) if neu else u['bilder']
     if da < soll:                                    # a push without them could empty the gallery of the page
-        return 'zur Mod gehören %d Galerie-Bilder, hier liegen nur %d, bitte über das Publish-Fenster der Workbench pushen' % (soll, da)
+        return 'zur Mod gehören %d Galerie-Bilder, hier liegen nur %d, bitte einmal über „Update pushen“ gehen' % (soll, da)
     if neu:
         return ''
     if not unberuehrt(u):
@@ -529,19 +621,37 @@ def hindernis(u, neu=False):
     return ''
 
 
-def fremd(u, ups):
-    """Last look at the Workshop right before a push. '' means: this is a mod of AUTOR and the version is still missing there."""
+def fremd(u):
+    """Last look at the Workshop right before a push. '' means: this is a mod of AUTOR and the version is still missing there.
+    The first version is never pushed from here: pictures, texts and license are only set in the publish window."""
     a, k = frisch(u['guid']), laden('karten.json', {}).get(u['guid'], {})
     war = k.get('version', '') if k.get('mein') else ''
     if a is None and war:
         return 'live war schon %s, der Workshop zeigt das gerade nicht' % war
     if a is None:
-        return '' if any(x['sicher'] and x['guid'] == u['guid'] for x in ups) else 'nicht im Workshop, und kein eigener Push belegt'
+        return ERSTE
     if a['id'] != u['guid'] or a['author']['id'] != AUTOR['id']:
         return 'gehört %s, nicht %s' % (a['author']['username'], AUTOR['name'])
     if max(vt(a.get('currentVersionNumber')), vt(war)) >= vt(u['version']):
         return 'ist schon live'
+    if not u.get('neu'):      # the command line takes the texts from the page: a repeat would put the old ones back
+        m = manifest_texte(u['ordner'])
+        n = anders(texte(a), m) if m else []
+        if n:
+            return NEUE_TEXTE % ', '.join(n)
     return ''
+
+
+def gebrauchte_mods(q, ordner):
+    """Mods of other authors are only found through one common folder: links to them, made in there."""
+    links = []
+    for g in braucht(q):
+        o, _ = installiert(g) if g not in [x['guid'] for x in laden('mods.json', [])] else (None, '')
+        if o:
+            ordner.mkdir(exist_ok=True)
+            _winapi.CreateJunction(str(o), str(ordner / o.name))
+            links.append(ordner / o.name)
+    return links
 
 
 def hochladen(u, melde, darf=lambda: True, vorher=None):
@@ -574,19 +684,12 @@ def hochladen(u, melde, darf=lambda: True, vorher=None):
         v = vorschaubild(u)
         bild = teile / ('vorschau' + v.suffix)
         shutil.copy2(v, bild)
-        for i, f in enumerate(bilder(u['ordner'])[:u['bilder']]):
-            shutil.copy2(f, teile / 'bilder' / ('shot%02d%s' % (i, f.suffix)))
+        for i, f in enumerate(u['galerie'] if 'galerie' in u else bilder(u['ordner'])[:u['bilder']]):
+            shutil.copy2(f, teile / 'bilder' / ('shot%02d%s' % (i, Path(f).suffix)))
         a = '-gproj "%s" -publishAddon -publishAddonDir "%s" -publishAddonCacheDir "%s" -publishAddonVersion %s -publishAddonChangeNoteFile "%s" -publishAddonPreviewImage "%s"' % (q / 'addon.gproj', neu, CACHE / u['guid'], u['version'], teile / 'notiz.txt', bild)
-        if u['bilder']:
+        if any((teile / 'bilder').iterdir()):
             a += ' -publishAddonScreenshots "%s"' % (teile / 'bilder')
-        for g in braucht(q):                         # mods of other authors are only found through one common folder
-            if g in [x['guid'] for x in laden('mods.json', [])]:
-                continue
-            o, _ = installiert(g)
-            if o:
-                (teile / 'mods').mkdir(exist_ok=True)
-                _winapi.CreateJunction(str(o), str(teile / 'mods' / o.name))
-                links.append(teile / 'mods' / o.name)
+        links = gebrauchte_mods(q, teile / 'mods')
         if links:
             a = '-addonsDir "%s" ' % (teile / 'mods') + a
         neu.mkdir(parents=True)
@@ -644,6 +747,17 @@ def versuche():
     return zahl
 
 
+def auftrag_weg(guid):
+    """Takes an order out together with the pictures copied for it. Returns what it was."""
+    with schreiben:
+        a = laden('auftraege.json', {})
+        x = a.pop(guid, None)
+        if x:
+            sichern('auftraege.json', a)
+            shutil.rmtree(DATEN / 'auftrag' / guid, ignore_errors=True)
+    return x
+
+
 def naechste(live, ups):
     """Version to suggest: the aborted one when nothing newer exists, otherwise one step up."""
     hoch = max([live['version'] if live else '', *(u['version'] for u in ups if not u.get('abbruch'))], key=vt)
@@ -655,26 +769,188 @@ def naechste(live, ups):
 
 
 def vorlage(guid, name, version, notiz, ups):
-    """Everything hochladen() needs for a new version: the pictures come from the newest push that has the whole gallery."""
+    """Everything hochladen() needs for a new version: the pictures come from the newest push that has the whole gallery.
+    More than the page shows only counts while that push is not live yet, in older ones those are pictures somebody took out since."""
     orte = [Path(u['ordner']) for u in sorted(ups, key=lambda u: u['zeit'], reverse=True)] + [CACHE / guid]
-    soll = laden('karten.json', {}).get(guid, {}).get('bilder', 0)
-    o = next((x for x in orte if x.is_dir() and len(bilder(x)) >= soll), orte[-1])
-    return dict(guid=guid, name=name, version=version, notiz=notiz, ordner=str(o), bilder=len(bilder(o)), hash={}, braucht=braucht(quelle(guid)) if quelle(guid) else [])
+    k = laden('karten.json', {}).get(guid, {})
+    soll, neuer = k.get('bilder', 0), {Path(u['ordner']) for u in ups if vt(u['version']) > vt(k.get('version'))}
+    voll = [(x, len(bilder(x))) for x in orte if x.is_dir() and len(bilder(x)) >= soll]
+    o = next((x for x, n in voll if n == soll or x in neuer), voll[0][0] if voll else orte[-1])
+    return dict(neu=True, guid=guid, name=name, version=version, notiz=notiz, ordner=str(o), bilder=len(bilder(o)), hash={}, braucht=braucht(quelle(guid)) if quelle(guid) else [])
+
+
+# ---------- push window: everything the publish window of the Workbench offers ----------
+GRENZEN = dict(name=30, kurz=1024, lang=5000, notiz=30000)
+BILD_MB = 2
+
+
+def push_daten(guid):
+    """Everything the push window shows. None for what can never be pushed from here. 'hindernis' rules out every push,
+    'fenster' only the one without the publish window."""
+    k, q = laden('karten.json', {}).get(guid) or {}, quelle(guid)
+    if k.get('version') and not k.get('mein') or not q and not k.get('version'):
+        return None
+    titel = next((n for _, g, n in projekte() if g == guid), '')
+    r = dict(guid=guid, name=k.get('name') or titel, live=k.get('version', ''), hoch='', nie=not k.get('version'), hindernis=sperre(guid), fenster='', neu=None)
+    if r['hindernis']:
+        return r
+    try:
+        a = frisch(guid)
+    except Exception as e:
+        return {**r, 'hindernis': 'der Workshop antwortet nicht (%s)' % str(e)[:60]}
+    if a and a['author']['id'] != AUTOR['id']:
+        return None
+    if not a and r['live']:
+        return {**r, 'hindernis': 'live war schon %s, der Workshop zeigt das gerade nicht' % r['live']}
+    ups = [u for u in uploads() if u['guid'] == guid]
+    if a and a.get('currentVersionNumber'):
+        k = karte(a)
+        nur = lambda x: [y['url'] for y in x or [] if str(y.get('url')).startswith(BILDER)]
+        v = naechste(k, ups)
+        n = ungepusht(guid, k, ups)
+        r.update(name=k['name'], live=k['version'], hoch=max([k['version'], *(u['version'] for u in ups if not u.get('abbruch'))], key=vt), nie=False, version=v, texte=texte(a), bild=(nur(a.get('previews')) + [''])[0], galerie=nur(a.get('screenshots')), fenster=hindernis(vorlage(guid, k['name'], v, '', ups), True),
+                 neu=dict(art=n['art'], basis=n['basis'], anzahl=len(n['dateien'])))
+    else:
+        r.update(nie=True, version=max([u['version'] for u in ups] + ['1.0.0'], key=vt), texte=texte(dict(name=titel, license=formular.LIZENZEN[3] if (q / 'license.txt').is_file() else '')), bild=str(q / 'thumbnail.png') if (q / 'thumbnail.png').is_file() else '', galerie=[])
+    for u in reversed(ups):                          # texts and pictures of a push that is not live yet are newer than the page
+        m = manifest_texte(u['ordner']) if vt(u['version']) > vt(r['live']) else None
+        if m:
+            if r['nie'] or anders(r['texte'], m) or len(bilder(u['ordner'])) > len(r['galerie']):
+                r['vorschlag'] = dict(texte={**r['texte'], **m}, bild=str(vorschaubild(u) or ''), galerie=[str(x) for x in bilder(u['ordner'])])
+            break
+    return {**r, 'lizenztext': (q / 'license.txt').is_file()}
+
+
+def geaendert(d, w):
+    """(names of the page texts that change, do the pictures change)"""
+    return anders(d['texte'], w), (w['vorschau'], w['galerie']) != (d['bild'], d['galerie'])
+
+
+def braucht_fenster(d, w):
+    """The command line of the Workbench only takes version, change note and pictures."""
+    return bool(d['nie'] or d['fenster'] or geaendert(d, w)[0] or d['galerie'] and not w['galerie'])
+
+
+def einwand(d, w):
+    """What is wrong with the values of the push window, '' when they can go out."""
+    (neu, bilder_neu), fenster = geaendert(d, w), braucht_fenster(d, w)
+    lang = {k: len(w[k]) + w[k].count('\n') for k in GRENZEN}        # Windows line ends count twice
+    if not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}', w['version']):
+        return 'Die Version braucht die Form 1.2.3.'
+    if vt(w['version']) <= vt(d['hoch']):
+        return 'Die Version muss höher sein als %s.' % d['hoch']
+    if not d['nie'] and not neu and not bilder_neu and d['neu']['art'] == 'gleich' and not (fenster and vt(d['neu']['basis']) > vt(d['live'])):      # a lost push may go out again through the window
+        return 'Es gibt nichts Neues zu pushen, das Projekt ist gleich mit %s.' % d['neu']['basis']
+    for k, n in dict(name='Der Name', kurz='Der Kurztext', lang='Die Beschreibung', notiz='Der Änderungstext').items():
+        if (d['nie'] or SEITE_FELDER.get(k) in neu or k == 'notiz') and lang[k] > GRENZEN[k]:
+            return '%s ist zu lang: %d von höchstens %d Zeichen.' % (n, lang[k], GRENZEN[k])
+    leer = [n for k, n in SEITE_FELDER.items() if not w[k] and ((d['nie'] or neu) and k in ('name', 'kategorien') or d['nie'] and k in ('kurz', 'lang'))] + ['Vorschaubild'] * bool((fenster or bilder_neu) and not w['vorschau'])
+    if leer:
+        return 'Es fehlt noch: %s.' % ', '.join(leer)
+    if d['nie'] or neu:
+        if w['lizenz'] not in formular.LIZENZEN or w['sichtbar'] not in formular.SICHTBAR or not set(w['kategorien']) <= set(formular.KATEGORIEN):
+            return 'Diese Auswahl kennt die Workbench nicht.'
+    if fenster and w['lizenz'] == 'Custom license' and not d['lizenztext']:
+        return 'Für „Custom license“ muss der Lizenztext als license.txt im Projektordner liegen.'
+    for b in [w['vorschau']] * bool(w['vorschau']) + w['galerie']:
+        if not b.startswith(BILDER):
+            f = Path(b)
+            if not f.is_file() or f.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
+                return 'Das Bild %s ist nicht lesbar, es gehen nur PNG und JPG.' % f.name
+            if f.stat().st_size > BILD_MB * 1024 * 1024:
+                return 'Das Bild %s ist größer als %d MB.' % (f.name, BILD_MB)
+    return ''
+
+
+def bilder_bereit(d, w, ordner):
+    """Copies preview and gallery into a folder of our own, pictures that only exist on the page are fetched from there.
+    Returns (preview, [gallery])."""
+    shutil.rmtree(ordner, ignore_errors=True)
+    ordner.mkdir(parents=True)
+    alles = [w['vorschau']] + w['galerie']
+    if d['texte'] and not d['nie'] and not geaendert(d, w)[1]:       # unchanged: the originals of the last push are better than what the page made of them
+        u = vorlage(d['guid'], d['name'], w['version'], '', [u for u in uploads() if u['guid'] == d['guid']])
+        v, g = vorschaubild(u), bilder(u['ordner'])
+        if v and len(g) == len(d['galerie']):
+            alles = [str(v)] + [str(x) for x in g]
+    r = []
+    for i, b in enumerate(alles):
+        ziel = ordner / (('bild%02d' % i) + Path(b).suffix.lower())
+        if b.startswith(BILDER):
+            ziel.write_bytes(urllib.request.urlopen(urllib.request.Request(b, headers={'User-Agent': 'Mozilla/5.0'}), timeout=60).read())
+        else:
+            shutil.copy2(b, ziel)
+        r.append(str(ziel))
+    return r[0], r[1:]
+
+
+def fenster_start(args):
+    """The Workbench with its windows. It belongs to the person in front of it and stays open when this program closes."""
+    return subprocess.Popen('"%s" -wbModule=ResourceManager -run %s' % (WB, args), cwd=SPIEL, creationflags=0x00000200)
+
+
+def im_fenster(d, w, melde):
+    """Opens the publish window of the Workbench with everything filled in, Publish is pressed by hand.
+    Returns (process, names of the values that did not arrive)."""
+    if workbench_offen():
+        raise formular.Fehler('die Workbench ist schon offen, schließ sie bitte zuerst')
+    if grund := sperre(d['guid']):                   # the form may have been open for a while
+        raise formular.Fehler(grund)
+    teile, q, wer = DATEN / '_fenster', quelle(d['guid']), '%s %s' % (w['name'], w['version'])
+    fenster_weg()
+    vorschau, galerie = bilder_bereit(d, w, teile)
+    neu = geaendert(d, w)[0]
+    werte = {k: w[k] for k, n in SEITE_FELDER.items() if d['nie'] or n in neu}
+    werte.update(version=w['version'], vorschau=vorschau, bilder='\n'.join(galerie))
+    if not d['nie']:
+        werte['notiz'] = w['notiz'] or 'Update'
+    a = '-gproj "%s"' % (q / 'addon.gproj')
+    if gebrauchte_mods(q, teile / 'mods'):
+        a = '-addonsDir "%s" ' % (teile / 'mods') + a
+    melde('%s: die Workbench geht auf' % wer)
+    p = fenster_start(a)
+    h = formular.oeffne(p.pid, lambda: p.poll() is None)
+    melde('%s: das Publish-Fenster wird ausgefüllt' % wer)
+    nicht = formular.fuelle(p.pid, h, werte)
+    formular.nach_vorn(h)
+    namen = {**SEITE_FELDER, 'version': 'Version', 'vorschau': 'Vorschaubild', 'bilder': 'Galerie', 'notiz': 'Änderungstext'}
+    return p, [namen[k] for k in nicht]
+
+
+def fenster_weg():
+    """Clears away what im_fenster() laid out. The links go first: only the link is removed, never what it points to."""
+    for x in (DATEN / '_fenster' / 'mods').glob('*'):
+        os.rmdir(x)
+    shutil.rmtree(DATEN / '_fenster', ignore_errors=True)
+
+
+def fenster_log(guid, ab):
+    """How many uploads the Workbench opened by im_fenster() since then has finished. Other Workbenches may run next to it."""
+    q = quelle(guid)
+    meins = re.compile(r'CLI Params: .*-run\b.*' + re.escape(str(q / 'addon.gproj')) if q else '$^')
+    for f in LOGS.glob('logs_*/console.log'):
+        try:
+            if f.stat().st_ctime >= ab - 3 and meins.search(t := f.read_text(encoding='utf-8', errors='replace')):
+                return t.count('Project uploaded successfully')
+        except OSError:
+            continue
+    return 0
 
 
 class Waechter:
     def __init__(self, melde=lambda t, wichtig=False: None):
         self.melde, self.an, self.welt, self.welt_zeit = melde, False, [], 0
-        self.art = {}
+        self.art, self.fenster = {}, False           # fenster: the publish window is being filled in
 
     def workshop(self, ups):
         """Brings karten.json up to date: every mod of AUTOR, and who owns the other projects on this computer."""
         k = laden('karten.json', {})
         reihen = autor_mods()
         offen = {u['guid'] for u in ups if vt(u['version']) > vt(k.get(u['guid'], {}).get('version')) and not u.get('abbruch')}
-        alt = (jetzt() - D.timedelta(hours=24)).isoformat()
-        holen = {g for g, x in reihen.items() if 'bilder' not in k.get(g, {}) or (k[g]['version'], k[g]['geaendert']) != (x['currentVersionNumber'], x['updatedAt'])}
+        alt, stunde = (jetzt() - D.timedelta(hours=24)).isoformat(), (jetzt() - D.timedelta(minutes=AUFFRISCHEN)).isoformat()
+        holen = {g for g, x in reihen.items() if 'info' not in k.get(g, {}) or (k[g]['version'], k[g]['geaendert']) != (x['currentVersionNumber'], x['updatedAt'])}
         holen |= offen | {g for g in {*k, *(g for _, g, _ in projekte())} if g not in reihen and (k.get(g, {}).get('mein') or k.get(g, {}).get('gelesen', '') < alt)}
+        holen |= {g for g, x in k.items() if x.get('mein') and x.get('gelesen', '') < stunde}      # downloads and ratings go on without a new version
         neu = {}
         with ThreadPoolExecutor(4) as ex:
             for g, a in zip(holen, ex.map(frisch, holen)):
@@ -683,6 +959,9 @@ class Waechter:
             v = k.get(g, {})
             if v.get('mein') and v['version'] and (not x['version'] or x['mein'] and vt(x['version']) < vt(v['version'])):
                 neu[g] = {**v, 'weg': True}          # was live already: keep what is known, show it, push nothing
+                continue
+            if v.get('version') and not v['mein'] and not x['version']:
+                neu[g] = {**v, 'gelesen': x['gelesen']}      # a foreign mod stays foreign, also when its page is gone
                 continue
             if x['mein'] and v.get('mein') and vt(x['version']) > vt(v['version']) or x['mein'] and g in k and not v.get('version') and x['version']:
                 n = sum(u['guid'] == g and u['version'] == x['version'] and not u.get('abbruch') for u in ups)
@@ -752,12 +1031,16 @@ class Waechter:
                     s.update(art='abgebrochen', hoch=halb[-1]['version'], zeit=None, text=halb[-1]['abbruch'])
             if x.get('weg'):
                 s.update(art='unklar', text='live war schon %s, der Workshop zeigt das gerade nicht' % x['version'])
+            elif not live and s['art'] == 'verloren':
+                s['grund'] = ERSTE
             elif not live and s['art'] == 'ruhig':
                 s.update(art='unklar', text='keine Workshop-Seite und kein Push gefunden')
             a = auftraege.get(m['guid'])
-            if a and vt(x.get('version')) >= vt(a['version']):
-                del auftraege[m['guid']]
-                sichern('auftraege.json', auftraege)
+            hoeher = [u for u in eigen if a and not u.get('abbruch') and vt(u['version']) > vt(a['version']) and zeit(u['zeit']) > zeit(a['zeit'])]
+            if hoeher:                               # went out through the publish window meanwhile: an older number must not follow
+                self.melde('%s: %s ist schon gepusht, Auftrag %s beendet' % (m['name'], hoeher[-1]['version'], a['version']), True)
+            if a and (hoeher or vt(x.get('version')) >= vt(a['version'])):
+                auftrag_weg(m['guid'])
                 a = None
             s['auftrag'] = a
             if s['art'] == 'verloren' and self.art.get(m['guid'], 'verloren') != 'verloren':
@@ -766,25 +1049,27 @@ class Waechter:
             r.append(s)
         return sorted(r, key=lambda s: (not s['ghillie'], s['name'].lower()))
 
-    def beauftragen(self, guid, version, notiz):
-        """New version, to be pushed until it is live. Returns what speaks against it, '' when the order stands."""
+    def beauftragen(self, guid, version, notiz, bilder=None):
+        """New version, to be pushed until it is live. Returns what speaks against it, '' when the order stands.
+        bilder: (preview, [gallery]) when they change, as copies of our own."""
         k, ups = laden('karten.json', {}).get(guid, {}), [u for u in uploads() if u['guid'] == guid]
         if not k.get('mein'):
-            return 'Diese Mod gehört nicht %s.' % AUTOR['name'] if k.get('version') else 'Die erste Version einer Mod geht nur über das Publish-Fenster der Workbench.'
+            return 'Diese Mod gehört nicht %s.' % AUTOR['name'] if k.get('version') else 'Geht noch nicht: %s.' % ERSTE
         if not re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}', version):
             return 'Die Version braucht die Form 1.2.3.'
         hoch = max([k['version'], *(u['version'] for u in ups if not u.get('abbruch'))], key=vt)
         if vt(version) <= vt(hoch):
             return 'Die Version muss höher sein als %s.' % hoch
         n = ungepusht(guid, k, ups)
-        if n['art'] == 'gleich':
+        if n['art'] == 'gleich' and not bilder:
             return 'Es gibt nichts Neues zu pushen, das Projekt ist gleich mit %s.' % n['basis']
-        grund = hindernis(vorlage(guid, k['name'], version, notiz, ups), True)
+        dazu = dict(vorschau=bilder[0], galerie=bilder[1]) if bilder else {}
+        grund = hindernis({**vorlage(guid, k['name'], version, notiz, ups), **dazu}, True)
         if grund:
             return 'Geht gerade nicht: %s.' % grund
         with schreiben:
             a = laden('auftraege.json', {})
-            a[guid] = dict(version=version, notiz=notiz.strip() or 'Update', zeit=jetzt().isoformat())
+            a[guid] = dict(version=version, notiz=notiz.strip() or 'Update', zeit=jetzt().isoformat(), **dazu)
             sichern('auftraege.json', a)
         self.melde('Auftrag: %s %s pushen, bis es live ist' % (k['name'], version))
         return ''
@@ -804,15 +1089,12 @@ class Waechter:
             neu = bool(a) and not any(u['version'] == a['version'] and not u.get('abbruch') for u in ups)
             if not self.an or not (neu or s['art'] == 'verloren' and (s.get('nachschub') or a)):
                 continue
-            if neu and s['neu']['art'] == 'gleich':  # the change was taken back or went out another way
-                with schreiben:
-                    offen = laden('auftraege.json', {})
-                    offen.pop(s['guid'], None)
-                    sichern('auftraege.json', offen)
+            if neu and s['neu']['art'] == 'gleich' and 'galerie' not in a:  # the change was taken back or went out another way
+                auftrag_weg(s['guid'])
                 s['auftrag'] = None
                 self.melde('%s: nichts Neues mehr zu pushen, Auftrag %s beendet' % (s['name'], a['version']), True)
                 continue
-            u = vorlage(s['guid'], s['name'], a['version'], a['notiz'], ups) if neu else s['ziel']
+            u = {**vorlage(s['guid'], s['name'], a['version'], a['notiz'], ups), **{k: a[k] for k in ('vorschau', 'galerie') if k in a}} if neu else s['ziel']
             z = zahl.setdefault(s['guid'] + ' ' + u['version'], dict(n=0, grund=''))
             naechster = zeit(z['letzter']) + D.timedelta(minutes=PAUSE) if z.get('letzter') else jetzt()
             q = quelle(s['guid'])
@@ -820,8 +1102,8 @@ class Waechter:
             wartet = [x['name'] for x in zeilen if x['guid'] in u['braucht'] and x['art'] not in ('ruhig', 'abgebrochen')]
             try:
                 wartet = wartet or [d for d in u['braucht'] if d != BASIS and not frisch(d)]
-                grund = 'nächster Versuch um %s' % lokal(naechster) if naechster > jetzt() else 'wartet auf ' + ', '.join(wartet) if wartet else 'wartet, bis die Workbench zu ist' if workbench_offen() else hindernis(u, neu) or fremd(u, ups)
-                if not grund and (not self.an or workbench_offen() or any(x['zeit'] > max((y['zeit'] for y in ups), default='') for x in uploads() if x['guid'] == s['guid'])):
+                grund = 'nächster Versuch um %s' % lokal(naechster) if naechster > jetzt() else 'wartet auf ' + ', '.join(wartet) if wartet else 'wartet, bis die Workbench zu ist' if self.fenster or workbench_offen() else hindernis(u, neu) or fremd(u)
+                if not grund and (not self.an or self.fenster or workbench_offen() or any(x['zeit'] > max((y['zeit'] for y in ups), default='') for x in uploads() if x['guid'] == s['guid'])):
                     grund = 'inzwischen hat sich etwas getan, nächste Runde'
             except Exception as e:
                 grund = 'der Workshop antwortet nicht, kein Push ohne Autor-Prüfung (%s)' % str(e)[:60]

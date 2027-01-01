@@ -5,6 +5,7 @@ const WORT = { laeuft: 'In Verarbeitung', verloren: 'Verloren', stau: 'Workshop 
 const RANG = { verloren: 0, stau: 1, laeuft: 2, bestellt: 3, unklar: 4 };
 let S = null, seq = 0;
 const auf = new Set();
+const SORT = { ghillie: 'Ghillie zuerst', name: 'Name', live: 'Live seit', erstellt: 'Erste Version', downloads: 'Downloads', bewertung: 'Bewertung', spieler: 'Spieler', server: 'Server', groesse: 'Größe' };
 
 function el(tag, attr = {}, ...kinder) {
   const e = document.createElement(tag);
@@ -46,6 +47,77 @@ function skala() {
   $('skala').replaceChildren(...r);
 }
 
+// ---------- order ----------
+const stat = x => S.statistik[x.guid] || {};
+const WERT = { name: x => x.name.toLowerCase(), live: x => x.live ? x.live.seit : x.seit, erstellt: x => x.info?.erstellt, downloads: x => x.info?.downloads, groesse: x => x.info?.groesse,
+  bewertung: x => x.info?.stimmen ? x.info.bewertung + x.info.stimmen / 1e7 : null, spieler: x => stat(x).spieler, server: x => stat(x).server };
+function sortiert(zeilen, sonst) {
+  const [feld, ab] = S.sortierung, w = WERT[feld];
+  if (!w) return sonst ? [...zeilen].sort(sonst) : zeilen;
+  return zeilen.map(x => [w(x), x]).sort(([a, x], [b, y]) => (a == null || a === '') - (b == null || b === '')      // no value: always at the end
+    || (a < b ? -1 : a > b ? 1 : 0) * (ab ? -1 : 1) || x.name.localeCompare(y.name)).map(x => x[1]);
+}
+function ordnen() {
+  const [feld, ab] = S.sortierung;
+  for (const s of document.querySelectorAll('[data-sortierung]')) {
+    if (document.activeElement !== s || s.value !== feld) s.replaceChildren(...Object.entries(SORT).map(([k, t]) => el('option', { value: k }, T(t))));
+    s.value = feld;
+  }
+  for (const b of document.querySelectorAll('[data-richtung]')) { b.hidden = feld === 'ghillie'; b.textContent = ab ? T('absteigend') : T('aufsteigend'); }
+}
+
+// ---------- what Workshop and reforgermods.com tell about a mod ----------
+const ganz = n => n.toLocaleString(SPRACHE === 'en' ? 'en-GB' : 'de-DE');
+const da = x => x != null && x !== '';
+function zahlen(x) {
+  const i = x.info || {}, s = stat(x);
+  return [da(i.downloads) && mehrzahlGross(i.downloads, '1 Download', '{0} Downloads'), s.server && T('{0} auf {1}', mehrzahlGross(s.spieler, '1 Spieler', '{0} Spieler'), mehrzahlGross(s.server, '1 Server', '{0} Servern'))].filter(Boolean).join(', ');
+}
+const mehrzahlGross = (n, eins, viele) => n === 1 ? T(eins) : T(viele, ganz(n));
+function fakten(x, kurz) {
+  const i = x.info || {}, s = stat(x), r = [];
+  const rein = (name, wert, art = '') => { if (da(wert)) r.push(el('div', { class: art }, el('dt', {}, name), el('dd', {}, String(wert)))); };
+  const gross = kurz ? '' : 'gross';
+  rein(T('Downloads'), da(i.downloads) ? ganz(i.downloads) : null, gross);
+  rein(T('Spieler'), s.server ? ganz(s.spieler) : null, gross); rein(T('Server'), s.server ? ganz(s.server) : null, gross);
+  rein(T('Bewertung'), i.stimmen ? T('{0} % aus {1}', Math.round(i.bewertung * 100), mehrzahlGross(i.stimmen, '1 Stimme', '{0} Stimmen')) : null, gross);
+  if (kurz) { rein(T('Live seit'), WERT.live(x) ? uhr(WERT.live(x)) : null); rein(T('Version'), x.live ? x.live.version : x.version); }
+  rein(T('Größe'), i.groesse ? zahl(i.groesse / 1048576) + ' MB' : null); rein(T('Spielversion'), i.spielversion);
+  if (kurz) return el('dl', { class: 'fakten' }, ...r);
+  rein(T('Rang'), s.rang ? '#' + ganz(s.rang) : null); rein(T('Erste Version'), i.erstellt ? uhr(i.erstellt) : null);
+  rein(T('Szenarien'), i.szenarien || null); rein(T('Lizenz'), i.lizenz);
+  rein(T('Braucht'), (i.braucht || []).join(', '), 'breit'); rein(T('Oft zusammen mit'), (s.mit || []).join(', '), 'breit'); rein(T('Tags'), (i.tags || []).join(', ').toLowerCase(), 'breit');
+  return el('dl', { class: 'fakten' }, ...r);
+}
+function infofeld(z) {
+  if (!z.info) return null;
+  const s = stat(z), bild = z.info.bild && el('img', { src: z.info.bild, alt: '', loading: 'lazy' });
+  return el('div', { class: 'info' }, bild || el('span'), el('div', {}, z.info.text && el('p', {}, z.info.text), fakten(z),
+    s.liste?.length ? el('dl', { class: 'fakten' }, el('div', { class: 'breit' }, el('dt', {}, T('Vollste Server')), el('dd', {}, el('ul', { class: 'wo' }, ...s.liste.map(x => el('li', {}, el('span', {}, `${x.spieler}/${x.plaetze}`), el('div', {}, x.name))))))) : null,
+    el('p', { class: 'quelle' }, T('Workshop, Stand {0}.', uhr(z.gelesen)) + ' ' + (s.server ? T('Spieler und Server von reforgermods.com, Stand {0}.', uhr(s.gelesen)) : s.gelesen ? T('reforgermods.com führt diese Mod gerade nicht.') : ''))));
+}
+// short look while the mouse rests on a mod. Rows are redrawn at any time, so the whole page is watched instead of every row.
+let blickGuid = null, blickUhr = 0, maus = [0, 0];
+function blickWeg() { clearTimeout(blickUhr); blickGuid = null; $('blick').hidden = true; }
+function blickZeigen() {
+  const x = S?.zeilen.find(z => z.guid === blickGuid) || M?.da.find(m => m.guid === blickGuid), b = $('blick');
+  if (!x || !x.info || $('push').open) return;
+  const z = { ...x };
+  b.replaceChildren(...[x.info.bild && el('img', { src: x.info.bild, alt: '' }), el('b', {}, x.name), x.info.text && el('p', {}, x.info.text), fakten(z, true)].filter(Boolean));
+  b.hidden = false;
+  const r = b.getBoundingClientRect(), links = maus[0] + 20 + r.width > innerWidth - 8 ? maus[0] - r.width - 20 : maus[0] + 20;
+  b.style.left = Math.max(8, links) + 'px'; b.style.top = Math.max(8, Math.min(maus[1] + 16, innerHeight - r.height - 8)) + 'px';
+}
+document.addEventListener('mousemove', e => {
+  maus = [e.clientX, e.clientY];
+  const g = e.target.closest?.('.klein-schalter, .knopf, .mehr') ? null : e.target.closest?.('[data-guid]')?.dataset.guid;
+  if ((g || null) === blickGuid) return;
+  blickWeg();
+  if (g && !auf.has(g)) { blickGuid = g; blickUhr = setTimeout(blickZeigen, 450); }
+});
+for (const n of ['mousedown', 'wheel', 'keydown']) document.addEventListener(n, blickWeg, { passive: true });
+document.addEventListener('mouseleave', blickWeg);
+
 // ---------- rows ----------
 function schalter(guid, name, feld, an, danach) {
   const ziel = feld === 'aus' ? !an : an;
@@ -58,7 +130,7 @@ const neuText = n => n.art === 'geaendert' ? T('{0} anders als {1}', mehrzahl(n.
 const pushKnopf = (z, text = T('Update pushen')) => el('button', { class: 'knopf', 'data-key': 'p' + z.guid, onclick: e => { e.stopPropagation(); pushFenster(z.guid); } }, text);
 
 function mehr(z) {
-  const d = el('div', { class: 'mehr' });
+  const d = el('div', { class: 'mehr' }, infofeld(z));
   if (z.uploads.length) {
     d.append(el('table', {}, el('tr', {}, ...[T('Version'), T('Gepusht'), T('Stand'), T('Änderungstext')].map(x => el('th', {}, x))),
       ...z.uploads.slice(0, 8).map(u => el('tr', {},
@@ -71,14 +143,15 @@ function mehr(z) {
   }
   d.append(el('div', { class: 'knoepfe' },
     el('button', { class: 'knopf', onclick: () => ruf('seite', z.guid) }, T('Workshop-Seite öffnen')),
-    z.live && z.neu.anzahl ? pushKnopf(z) : null,
+    z.live ? el('button', { class: 'knopf', onclick: () => ruf('statistik', z.guid) }, T('Auf reforgermods.com ansehen')) : null,
+    z.neu.art === 'ohne' ? null : pushKnopf(z, !z.live ? T('Erste Version pushen') : z.neu.anzahl || z.art in RANG ? T('Update pushen') : T('Workshop-Seite ändern')),
     z.auftrag ? el('button', { class: 'knopf', onclick: () => ruf('abbestellen', z.guid).then(holen) }, T('Auftrag {0} zurücknehmen', z.auftrag.version)) : null,
     z.neu.art === 'ohne' ? el('span', { class: 'leise' }, T('Kein Projekt auf diesem Rechner, deshalb nur Anzeige.')) : null));
   return d;
 }
 function rahmen(z, art, kurz, ...spalten) {
   const offen = auf.has(z.guid);
-  return el('article', { class: `mod zu-oeffnen art-${art}` }, el('div', { class: 'reihe' + (kurz ? ' kurz' : ''), onclick: () => umschalten(z.guid) }, ...spalten), offen ? mehr(z) : null);
+  return el('article', { class: `mod zu-oeffnen art-${art}`, 'data-guid': z.guid }, el('div', { class: 'reihe' + (kurz ? ' kurz' : ''), onclick: () => umschalten(z.guid) }, ...spalten), offen ? mehr(z) : null);
 }
 const name = (z, ...zeilen) => el('button', { class: 'name', 'aria-expanded': String(auf.has(z.guid)), 'data-key': 'n' + z.guid }, el('b', {}, z.name), ...zeilen.filter(Boolean).map(t => el('span', {}, t)));
 
@@ -104,9 +177,9 @@ function neueZeile(z) {
 }
 function karte(z) {
   const offen = auf.has(z.guid);
-  return el('article', { class: `mod zu-oeffnen art-ruhig${offen ? ' auf' : ''}` },
+  return el('article', { class: `mod zu-oeffnen art-ruhig${offen ? ' auf' : ''}`, 'data-guid': z.guid },
     el('button', { class: 'name', 'aria-expanded': String(offen), 'data-key': 'n' + z.guid, onclick: () => umschalten(z.guid) },
-      el('b', {}, z.name), el('span', { class: 'version' }, z.live ? z.live.version : ''), el('span', { class: 'seit' }, z.live?.seit ? T('live seit {0}', uhr(z.live.seit)) : '')), offen ? mehr(z) : null);
+      el('b', {}, z.name), el('span', { class: 'version' }, z.live ? z.live.version : ''), el('span', { class: 'seit' }, z.live?.seit ? T('live seit {0}', uhr(z.live.seit)) : ''), zahlen(z) && el('span', { class: 'zahlen' }, zahlen(z))), offen ? mehr(z) : null);
 }
 // every mod stands in exactly one section
 const gruppe = z => z.art in RANG ? 'offen' : z.auftrag ? 'bestellt' : z.art === 'abgebrochen' ? 'halb' : z.neu.anzahl ? 'neu' : 'ruhig';
@@ -119,23 +192,25 @@ function lage() {
   if (!t) return;
   const g = { offen: [], bestellt: [], halb: [], neu: [], ruhig: [] };
   for (const z of S.zeilen) g[gruppe(z)].push(z);
-  const offen = [...g.offen, ...g.bestellt].sort((a, b) => RANG[a.art] - RANG[b.art] || (a.zeit || '').localeCompare(b.zeit || ''));
+  const offen = sortiert([...g.offen, ...g.bestellt], (a, b) => RANG[a.art] - RANG[b.art] || (a.zeit || '').localeCompare(b.zeit || ''));
   const weg = g.offen.filter(z => z.art === 'verloren').length, rest = g.offen.length - weg;
   $('titel').textContent = [weg && T('{0} verloren', weg), rest && T('{0} unterwegs', rest), g.bestellt.length && mehrzahl(g.bestellt.length, '1 Auftrag wartet', '{0} Aufträge warten'), g.halb.length && T('{0} abgebrochen', g.halb.length), g.neu.length && T('{0} nicht gepusht', g.neu.length)].filter(Boolean).join(', ') || T('Alles live');
   $('tempo').textContent = (t.median ? T('Bis ein Push live ist, dauert es gerade etwa {0} Stunden. Zuletzt ging bei anderen um {1} etwas live.', zahl(t.median), t.letzte) : T('Das Tempo des Workshops ist gerade nicht lesbar, deshalb gilt nichts als verloren.')) + ' ' + T('Geprüft um {0}.', S.geprueft);
   if (offen.length) skala();
-  liste('offen', offen, offeneZeile); liste('halb', g.halb, halbeZeile); liste('neu', g.neu, neueZeile);
+  liste('offen', offen, offeneZeile); liste('halb', sortiert(g.halb), halbeZeile); liste('neu', sortiert(g.neu), neueZeile);
   $('neu').hidden = !g.neu.length && !S.nie;
   $('nie').textContent = S.nie ? T('Dazu {0} auf diesem Rechner, die noch nie im Workshop waren. Zu finden unter „Mods“.', mehrzahl(S.nie, '1 Projekt', '{0} Projekte')) : '';
   $('ruhig').hidden = !g.ruhig.length;
-  $('ruhig-ghillie').replaceChildren(...g.ruhig.filter(z => z.ghillie).map(karte));
-  $('ruhig-rest').replaceChildren(...g.ruhig.filter(z => !z.ghillie).map(karte));
+  const getrennt = S.sortierung[0] === 'ghillie', ruhig = sortiert(g.ruhig);
+  $('ruhig-ghillie').replaceChildren(...ruhig.filter(z => z.ghillie || !getrennt).map(karte));
+  $('ruhig-rest').replaceChildren(...ruhig.filter(z => !z.ghillie && getrennt).map(karte));
   if (fokus) document.querySelector(`main:not([hidden]) [data-key="${fokus}"]`)?.focus();
 }
 function kopf() {
   $('an').setAttribute('aria-checked', String(S.an));
   $('an-titel').textContent = S.an ? T('Wächter ist an') : T('Wächter ist aus');
   $('an-text').textContent = S.an ? T('Er pusht, bis alles live ist.') : T('Es wird nur angezeigt.');
+  $('formular').hidden = !S.formular; $('formular').textContent = S.formular ? P(S.formular) + '.' : '';
   $('taetig').hidden = !S.taetig; $('taetig').lastElementChild.textContent = P(S.taetig);
   $('pruefen').disabled = !!S.taetig;
 }
@@ -148,29 +223,75 @@ function modsZeigen() {
   const q = $('suche').value.trim().toLowerCase(), passt = m => `${m.name} ${m.guid} ${m.ordner}`.toLowerCase().includes(q);
   $('mods-titel').textContent = T('{0} von {1}', mehrzahl(M.da.length, '1 Mod', '{0} Mods'), S.autor);
   const leer = () => el('p', { class: 'leer' }, T('Nichts gefunden.'));
-  const da = M.da.filter(passt), lokal = M.lokal.filter(passt);
-  $('mods-da').replaceChildren(...(da.length ? da.map(m => el('div', { class: 'eintrag' }, el('b', {}, m.name), el('span', {}, m.version || T('noch nie')), el('span', {}, m.ordner || T('keins, nur Anzeige')),
+  const meine = sortiert(M.da.filter(passt)), lokal = M.lokal.filter(passt);
+  $('mods-da').replaceChildren(...(meine.length ? meine.map(m => el('div', { class: 'eintrag', 'data-guid': m.guid }, el('b', {}, m.name), el('span', {}, m.version || T('noch nie')), el('span', {}, m.seit ? uhr(m.seit) : ''), el('span', {}, da(m.info?.downloads) ? ganz(m.info.downloads) : ''), el('span', {}, m.ordner || T('keins, nur Anzeige')),
     schalter(m.guid, m.name, 'aus', m.aus, mods), m.aus || !m.ordner ? el('span') : schalter(m.guid, m.name, 'nachschub', m.nachschub, mods))) : [leer()]));
-  $('mods-lokal').replaceChildren(...(lokal.length ? lokal.map(m => el('div', { class: 'eintrag zwei' }, el('b', {}, m.name), el('span', {}, m.ordner), el('span', {}, m.art === 'nie' ? T('noch nie im Workshop') : T('gehört {0}, wird nie gepusht', m.autor)))) : [leer()]));
+  $('mods-lokal').replaceChildren(...(lokal.length ? lokal.map(m => el('div', { class: 'eintrag zwei' }, el('b', {}, m.name), el('span', {}, m.ordner), el('span', {}, m.art === 'nie' ? T('noch nie im Workshop') : T('gehört {0}, wird nie gepusht', m.autor)), m.art === 'nie' ? pushKnopf(m, T('Erste Version pushen')) : el('span'))) : [leer()]));
 }
 
 // ---------- push window ----------
-let D = null;
+let D = null, B = {};
+const SEITE = { name: 'Name', kategorien: 'Kategorien', tags: 'Tags', lizenz: 'Lizenz', sichtbar: 'Sichtbarkeit', kurz: 'Kurztext', lang: 'Beschreibung' };
 async function pushFenster(guid) {
-  D = await ruf('push_daten', guid);
+  blickWeg();
+  if (document.body.classList.contains('warten')) return;
+  document.body.classList.add('warten');           // the page of the mod is read first, that takes a moment
+  try { D = await ruf('push_daten', guid); } finally { document.body.classList.remove('warten'); }
   if (!D) return;
+  const v = D.vorschlag || D, t = v.texte;
+  B = t ? { vorschau: v.bild, galerie: [...v.galerie], zeigen: { ...D.zeigen }, kategorien: new Set(t.kategorien) } : {};
   $('push-titel').textContent = T('{0} pushen', D.name);
-  $('push-info').textContent = T('Live ist {0}.', D.live) + ' ' + (D.neu.anzahl ? neuText(D.neu) + '.' : T('Dein Projekt ist gleich mit {0}, es gibt nichts Neues.', D.neu.basis));
-  $('push-felder').hidden = $('push-ok').hidden = !!D.hindernis;
+  $('push-info').textContent = D.nie ? T('Diese Mod war noch nie im Workshop, dort fehlen also noch Bilder, Beschreibung und Lizenz.') + (D.hindernis ? '' : ' ' + T('Mit diesen Angaben wird sie veröffentlicht.'))
+    : T('Live ist {0}.', D.live) + ' ' + (!D.neu ? '' : D.neu.anzahl ? neuText(D.neu) + '.' : T('Dein Projekt ist gleich mit {0}, es gibt nichts Neues.', D.neu.basis));
+  $('push-felder').hidden = $('push-ok').hidden = $('push-weg').hidden = !!D.hindernis;
   fehler(D.hindernis && T('Geht gerade nicht: {0}.', P(D.hindernis)));
-  $('push-version').value = D.version; $('push-notiz').value = '';
-  $('push-hinweis').textContent = (D.bilder ? T('Seitentexte und {0} bleiben wie beim letzten Push.', mehrzahl(D.bilder, '1 Bild', '{0} Bilder')) : T('Die Seitentexte bleiben wie beim letzten Push.')) + ' ' + (D.an ? T('Der Wächter ist an und pusht sofort, dann so oft, bis die Version live ist.') : T('Gepusht wird erst, wenn du den Wächter einschaltest, dann so oft, bis die Version live ist.'));
+  if (!D.hindernis) {
+    for (const [id, werte] of [['push-lizenz', D.auswahl.lizenz], ['push-sichtbar', D.auswahl.sichtbar]]) $(id).replaceChildren(...werte.map(x => el('option', { value: x }, x)));
+    for (const k of ['name', 'tags', 'lizenz', 'sichtbar', 'kurz', 'lang']) $('push-' + k).value = t[k];
+    $('push-version').value = D.version; $('push-notiz').value = '';
+    $('push-notiz-feld').hidden = D.nie; $('push-seite').open = D.nie;
+    $('push-kategorien').replaceChildren(...D.auswahl.kategorien.map(k => el('button', { type: 'button', 'aria-pressed': String(B.kategorien.has(k)), onclick: e => { B.kategorien.delete(k) || B.kategorien.add(k); e.target.setAttribute('aria-pressed', String(B.kategorien.has(k))); pushWeg(); } }, k)));
+    bilderZeigen(); pushWeg();
+  }
   $('push').showModal();
-  if (!D.hindernis) $('push-notiz').focus();
+  $('push').scrollTop = 0;
+  if (!D.hindernis) $(D.nie ? 'push-name' : 'push-notiz').focus();
 }
-function fehler(t) { $('push-hindernis').hidden = !t; $('push-hindernis').textContent = t || ''; }
+function bilderZeigen() {
+  const bild = (q, weg) => el('figure', { title: q.startsWith('http') ? '' : q }, B.zeigen[q] ? el('img', { src: B.zeigen[q], alt: '' }) : el('span', {}, q.split(/[\\/]/).pop()), weg && el('button', { type: 'button', 'aria-label': T('Bild entfernen'), onclick: weg }, '×'));
+  const neu = (text, mehrere) => el('button', { type: 'button', class: 'knopf', onclick: async () => {
+    for (const [q, zeigen] of await ruf('bild_waehlen', mehrere)) { B.zeigen[q] = zeigen; if (!mehrere) B.vorschau = q; else if (!B.galerie.includes(q)) B.galerie.push(q); }
+    bilderZeigen(); pushWeg();
+  } }, text);
+  $('push-vorschau').replaceChildren(...(B.vorschau ? [bild(B.vorschau)] : []), neu(B.vorschau ? T('Anderes Bild wählen') : T('Bild wählen'), false));
+  $('push-galerie').replaceChildren(...B.galerie.map((q, i) => bild(q, () => { B.galerie.splice(i, 1); bilderZeigen(); pushWeg(); })), neu(T('Bilder hinzufügen'), true));
+}
+const pushWerte = () => ({ ...Object.fromEntries(['version', 'notiz', 'name', 'tags', 'lizenz', 'sichtbar', 'kurz', 'lang'].map(k => [k, $('push-' + k).value])), kategorien: [...B.kategorien], vorschau: B.vorschau || '', galerie: B.galerie });
+// says which way the push takes: kern.py decides the same once more
+function pushWeg() {
+  const w = pushWerte(), glatt = x => String(x).trim().split(/\s+/).join(' '), menge = x => glatt(x).toUpperCase().split(' ').sort().join(' ');
+  for (const z of document.querySelectorAll('[data-zaehler]')) { const k = z.dataset.zaehler, n = w[k].length + w[k].split('\n').length - 1; z.textContent = `${ganz(n)} / ${ganz(D.grenzen[k])}`; z.classList.toggle('fehler', n > D.grenzen[k]); }
+  const neu = Object.keys(SEITE).filter(k => k === 'kategorien' ? [...w[k]].sort().join() !== [...D.texte[k]].sort().join() : k === 'tags' ? menge(w[k]) !== menge(D.texte[k]) : glatt(w[k]) !== glatt(D.texte[k])).map(k => T(SEITE[k]));
+  const fenster = D.nie || D.fenster || neu.length || D.galerie.length && !w.galerie.length;
+  $('push-ok').textContent = fenster ? T('Publish-Fenster ausfüllen') : T('Auftrag anlegen');
+  $('push-weg').textContent = fenster
+    ? (D.nie ? T('Die erste Version nimmt die Workbench nur in ihrem Publish-Fenster an.') : neu.length ? T('Diese Änderungen nimmt die Workbench nur in ihrem Publish-Fenster an: {0}.', neu.join(', ')) : T('Diese Mod geht gerade nur über das Publish-Fenster der Workbench.')) + ' ' + T('Enfusion Control öffnet es und füllt alles aus, das dauert etwa eine Minute. Dort prüfst du es und drückst selbst auf Publish.')
+    : T('Texte und Lizenz bleiben, wie sie im Workshop stehen.') + ' ' + (D.an ? T('Der Wächter ist an und pusht sofort, dann so oft, bis die Version live ist.') : T('Gepusht wird erst, wenn du den Wächter einschaltest, dann so oft, bis die Version live ist.'));
+  fehler('');
+}
+async function pushAbsenden() {
+  if ($('push-ok').disabled) return;
+  $('push-ok').disabled = true;
+  try {
+    const r = await ruf('beauftragen', D.guid, pushWerte());
+    fehler(P(r.fehler));
+    if (!r.fehler) { $('push').close(); holen(); }
+  } finally { $('push-ok').disabled = false; }
+}
+function fehler(t) { $('push-hindernis').hidden = !t; $('push-hindernis').textContent = t || ''; if (t) $('push-hindernis').scrollIntoView({ block: 'nearest' }); }
 
 function wechseln(s) {
+  blickWeg();
   for (const m of ['lage', 'mods', 'protokoll']) $(m).hidden = m !== s;
   for (const b of document.querySelectorAll('nav button')) b.dataset.sicht === s ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   if (s === 'mods') mods();
@@ -191,6 +312,7 @@ function sprachWechsel(s) {
   $('sprache').textContent = s === 'en' ? 'Deutsch' : 'English';
   $('sprache').lang = s === 'en' ? 'de' : 'en';
   festeTexte();
+  if (S) ordnen();
   if (M) modsZeigen();
 }
 async function holen() {
@@ -198,7 +320,8 @@ async function holen() {
   if (!neu) return;
   S = neu; seq = neu.seq;
   if (S.sprache !== SPRACHE) sprachWechsel(S.sprache);
-  kopf(); lage(); protokoll();
+  ordnen(); kopf(); lage(); protokoll();
+  if (M && !$('mods').hidden) modsZeigen();
 }
 function weiterlaufen() {
   for (const b of document.querySelectorAll('.balken')) b.style.width = pos(alter(b.dataset.zeit));
@@ -210,12 +333,11 @@ window.addEventListener('pywebviewready', () => {
   $('pruefen').onclick = () => ruf('pruefen').then(holen);
   $('suche').oninput = modsZeigen;
   $('sprache').onclick = () => ruf('sprache', SPRACHE === 'en' ? 'de' : 'en').then(holen);
-  $('push-version').oninput = () => fehler('');
-  $('push-ok').onclick = async () => {
-    const r = await ruf('beauftragen', D.guid, $('push-version').value, $('push-notiz').value);
-    fehler(P(r));
-    if (!r) { $('push').close(); holen(); }
-  };
+  for (const s of document.querySelectorAll('[data-sortierung]')) s.onchange = () => ruf('sortieren', s.value, s.value !== 'name').then(holen);
+  for (const b of document.querySelectorAll('[data-richtung]')) b.onclick = () => ruf('sortieren', S.sortierung[0], !S.sortierung[1]).then(holen);
+  $('push-felder').oninput = pushWeg;
+  $('push-ok').onclick = pushAbsenden;
+  $('push-felder').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); pushAbsenden(); } };      // otherwise Enter closes the window
   sprachWechsel('de');
   holen(); setInterval(holen, 700); setInterval(() => S?.tempo && weiterlaufen(), 20000);
 });

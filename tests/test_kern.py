@@ -33,6 +33,7 @@ gleich('no comparison is never lost', s('1.0', [up('1.1', 6)], []), 'laeuft')
 gleich('no comparison after 20 h still not lost', s('1.0', [up('1.1', 20)], []), 'unklar')
 gleich('second try resets the clock', s('1.0', [up('1.1', 9), up('1.1', 1)]), 'laeuft')
 gleich('lower number, same content is public', s('2.23', [up('2.24', 9), up('2.23', 5)]), 'ruhig')
+gleich('same content pushed after the live one: new pictures or texts', (s('1.0', [up('1.0', 99), up('1.1', 1)]), s('1.0', [up('1.0', 99), up('1.1', 9)])), ('laeuft', 'verloren'))
 gleich('lower number, other content is lost', s('2.23', [up('2.24', 9, 'B'), up('2.23', 5)]), 'verloren')
 gleich('unproven upload is only shown', s('1.0', [up('1.1', 9, sicher=False)]), 'unklar')
 gleich('unproven 2.24 with proven twin 2.23: only the proven one is repeated', W.stand('2.22', [up('2.24', 9, sicher=False), up('2.23', 5)], welt, T)['ziel']['version'], '2.23')
@@ -168,11 +169,11 @@ push(DEP, 'Basis', '1.1.0', -3.5); z, n = runde(); gleich('dependency still proc
 mod(DEP, 'Basis', A, ('1.1.0', -3.5, -4)); 
 seitenautor[GU] = FREMD; z, n = runde(); gleich('search says mine, page says foreign: no push, no row', (n, 'Mein Ghillie' in z), (0, False)); seitenautor.clear()
 u = [x for x in W.uploads() if x['guid'] == GU][-1]
-mod(GU, 'Mein Ghillie', FREMD, ('1.0.0', 99, 97)); gleich('author is checked right before the push', W.fremd(u, [u]), 'gehört BooNasty, nicht WallBangZ')
-mod(GU, 'Mein Ghillie', dict(id='eeee', name='WallBangZ'), ('1.0.0', 99, 97)); gleich('same name, other account', W.fremd(u, [u]), 'gehört WallBangZ, nicht WallBangZ')
-mod(GU, 'Mein Ghillie', A, ('1.1.0', 1, 0)); gleich('already live is not pushed', W.fremd(u, [u]), 'ist schon live')
-mod(GU, 'Mein Ghillie', A, ('1.0.0', 99, 97)); gleich('own mod may be pushed', W.fremd(u, [u]), '')
-gleich('never public, own push proven', W.fremd({**u, 'guid': NEU}, [{**u, 'guid': NEU}]), ''); gleich('never public, nothing proven', 'belegt' in W.fremd({**u, 'guid': NEU}, [{**u, 'guid': NEU, 'sicher': False}]), True)
+mod(GU, 'Mein Ghillie', FREMD, ('1.0.0', 99, 97)); gleich('author is checked right before the push', W.fremd(u), 'gehört BooNasty, nicht WallBangZ')
+mod(GU, 'Mein Ghillie', dict(id='eeee', name='WallBangZ'), ('1.0.0', 99, 97)); gleich('same name, other account', W.fremd(u), 'gehört WallBangZ, nicht WallBangZ')
+mod(GU, 'Mein Ghillie', A, ('1.1.0', 1, 0)); gleich('already live is not pushed', W.fremd(u), 'ist schon live')
+mod(GU, 'Mein Ghillie', A, ('1.0.0', 99, 97)); gleich('own mod may be pushed', W.fremd(u), '')
+gleich('never public: no push, with the reason', W.fremd({**u, 'guid': NEU}), W.ERSTE)
 
 # until it is live
 gleich('lost push is repeated', runde()[1], 1); gleich('then it waits', runde()[1], 0)
@@ -202,7 +203,7 @@ b = Path(x['ordner']); (b / 'previewImage.png').unlink(); gleich('preview pictur
 gleich('nothing new, no order', w.beauftragen(GU, '1.2.0', 'x'), 'Es gibt nichts Neues zu pushen, das Projekt ist gleich mit 1.1.0.')
 gleich('foreign mod cannot be ordered', w.beauftragen(BOO, '9.9.9', ''), 'Diese Mod gehört nicht WallBangZ.')
 gleich('copied author name cannot be ordered', w.beauftragen(FALSCH, '9.9.9', ''), 'Diese Mod gehört nicht WallBangZ.')
-gleich('unknown mod cannot be ordered', 'Publish-Fenster' in w.beauftragen(NEU, '1.0.0', ''), True)
+gleich('unknown mod cannot be ordered', 'noch nie über den Workshop' in w.beauftragen(NEU, '1.0.0', ''), True)
 gleich('version must be higher', w.beauftragen(GU, '1.1.0', ''), 'Die Version muss höher sein als 1.1.0.'); gleich('version must be clean', 'Form 1.2.3' in w.beauftragen(GU, '1.2 & calc', ''), True)
 ups = [x for x in W.uploads() if x['guid'] == GU]; gleich('suggested version', W.naechste(dict(version='1.1.0'), ups), '1.1.1'); gleich('aborted version is suggested again', W.naechste(dict(version='1.1.0'), ups + [up('1.2.0', 1) | dict(abbruch='x')]), '1.2.0')
 (q / 'Assets/a.emat').write_bytes(b'neuer Inhalt')
@@ -255,9 +256,10 @@ von_vorn(); leer.add(GU)
 try: runde(); gleich('page without a mod', 1, 0)
 except OSError: gleich('page without a mod is a disturbance: no round, no push', los, [])
 leer.clear(); x = shop.pop(GU); z, n = runde(); gleich('mod was live and is gone: no push', (z['Mein Ghillie']['art'], z['Mein Ghillie']['text'], n), ('unklar', 'live war schon 1.0.0, der Workshop zeigt das gerade nicht', 0)); u = W.uploads()[0]
-gleich('also not with an order', W.fremd(u, [u]), 'live war schon 1.0.0, der Workshop zeigt das gerade nicht'); shop[GU] = x; z, n = runde(); gleich('back again: goes on, no false message', (z['Mein Ghillie']['art'], n, [m for m in meldungen if 'jetzt live' in m]), ('verloren', 1, []))
-von_vorn(); mod(GU, 'Mein Ghillie', A, ('5.0.0', 5, 1)); runde(); mod(GU, 'Mein Ghillie', A, ('1.0.0', 99, 97)); meldungen.clear(); z, n = runde(); gleich('page shows an older version than before: no push', (z['Mein Ghillie']['art'], n), ('unklar', 0)); gleich('nor right before the push', W.fremd(u, [u]), 'ist schon live')
+gleich('also not with an order', W.fremd(u), 'live war schon 1.0.0, der Workshop zeigt das gerade nicht'); shop[GU] = x; z, n = runde(); gleich('back again: goes on, no false message', (z['Mein Ghillie']['art'], n, [m for m in meldungen if 'jetzt live' in m]), ('verloren', 1, []))
+von_vorn(); mod(GU, 'Mein Ghillie', A, ('5.0.0', 5, 1)); runde(); mod(GU, 'Mein Ghillie', A, ('1.0.0', 99, 97)); meldungen.clear(); z, n = runde(); gleich('page shows an older version than before: no push', (z['Mein Ghillie']['art'], n), ('unklar', 0)); gleich('nor right before the push', W.fremd(u), 'ist schon live')
 W.sichern('karten.json', {})
+projekt(NEU, 'Ganz neu'); e = push(NEU, 'Ganz neu', '1.0.0', 5); los.clear(); z, n = runde(); gleich('first version lost: not repeated, with the reason', (z['Ganz neu']['art'], z['Ganz neu']['grund'], [x for x in los if x[0] == 'Ganz neu']), ('verloren', W.ERSTE, [])); a = W.laden('uploads.json', {}); W.sichern('uploads.json', {k: v for k, v in a.items() if v['guid'] != NEU}); W.sichern('mods.json', [x for x in W.laden('mods.json', []) if x['guid'] != NEU]); gleich('nor ordered', w.beauftragen(NEU, '1.0.0', ''), 'Geht noch nicht: %s.' % W.ERSTE)
 # 13
 m = W.laden('mods.json', []); W.sichern('mods.json', m + [dict(name='Nirgends', guid=LAGER)]); z, n = runde(); gleich('no page and no push is not green', (z['Nirgends']['art'], z['Nirgends']['text']), ('unklar', 'keine Workshop-Seite und kein Push gefunden'))
 # 18
@@ -293,6 +295,84 @@ import subprocess
 echt_run = subprocess.run; antwort = lambda code, text: setattr(W.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, code, text, ''))
 for code, text, soll in ((1, '', True), (0, '', True), (0, 'explorer.exe', False), (0, 'ArmaReforgerWorkbenchSteam', True)): antwort(code, text); gleich('tasklist %s %r' % (code, text), echt_offen(), soll)
 W.subprocess.run = echt_run
+# what the pages tell about a mod
+x = W.angaben(dict(summary='Kurz', previews=[dict(url='u', thumbnails={'image/jpeg': [dict(url=W.BILDER + 'gross', width=1152), dict(url=W.BILDER + 'mittel', width=576), dict(url=W.BILDER + 'klein', width=288)]})], downloads=244550, averageRating=.77, ratingCount=35, currentVersionSize=258426771, gameVersion='1.9', tags=[dict(name='CAMO')], dependencies=[dict(asset=dict(name='Basis'))]))
+gleich('facts of the Workshop', (x['bild'], x['downloads'], x['bewertung'], x['stimmen'], x['tags'], x['braucht']), (W.BILDER + 'mittel', 244550, .77, 35, ['CAMO'], ['Basis'])); gleich('a page without any of it', (W.angaben({})['bild'], W.angaben({})['downloads']), ('', None))
+gleich('pictures of other servers are not loaded', W.angaben(dict(previews=[dict(thumbnails={'a': [dict(url='https://boese.example/x.jpg', width=576)]})]))['bild'], '')
+html = '<main><h1>M</h1><code>%s</code><ul><li>Rank: <strong>#1,291</strong></li><li>Players online: <strong>1,672</strong></li><li>Servers: <strong>157</strong></li></ul><ul><li><a href="https://reforgermods.com/server/1">[NA1] A &amp; B</a> <code>1</code> — 128/128 players · Karte</li><li><a href="https://reforgermods.com/server/2">Leer</a> <code>2</code> — 0/4 players</li></ul><li><a href="https://reforgermods.com/mod/629B2BA37EFFD577">WCS</a> <code>629B2BA37EFFD577</code> — 146 servers</li></main>' % GU
+gleich('numbers of reforgermods.com', W.statistik_lesen(html, GU), dict(rang=1291, spieler=1672, server=157, liste=[dict(name='[NA1] A & B', spieler=128, plaetze=128, szenario='Karte'), dict(name='Leer', spieler=0, plaetze=4, szenario='')], mit=['WCS']))
+gleich('not listed there', W.statistik_lesen('<div id="root"></div>', GU), {}); gleich('page of another mod', W.statistik_lesen(html, DEP), {})
+W.time.sleep, schlaf, gefragt = (lambda s: None), W.time.sleep, []
+def statistik_seite(g): gefragt.append(g); return html if g == GU else 1 / 0
+W.statistik_seite = statistik_seite; r = W.statistiken([GU, DEP]); gleich('asked once per mod, an error stops nothing', (gefragt, r[GU]['server'], 'server' in r[DEP]), ([GU, DEP], 157, False)); W.statistiken([GU, DEP]); gleich('not again within the hour', len(gefragt), 2)
+uhr[0] += h(1.1); W.statistik_seite = lambda g: 1 / 0; gleich('site down: the old numbers stay', W.statistiken([GU])[GU]['server'], 157); W.time.sleep = schlaf
+n = len(aufrufe); uhr[0] += h(2); w.runde(); gleich('downloads are read again after an hour', '/' + GU in aufrufe[n:], True); n = len(aufrufe); W.sichern('uploads.json', {}); w.runde(); gleich('but not every round', '/' + GU in aufrufe[n:], False)
+# the push window: every field, and which way a push takes
+import app as APP, leiste as L, winreg, types
+CDN = W.BILDER + 'alt.jpg'; mod(BOO, 'Nasty SKS', FREMD, ('0.0.3', 99, 97)); mod(FALSCH, 'Falscher Ghillie', dict(id='eeee', name='WallBangZ'), ('1.0.0', 99, 97))
+shop[GU].update(description='Lang\r\nZeile', summary='Kurz', license='Custom license', tags=[dict(name='PROPS'), dict(name='GHILLIE'), dict(name='EFFECTS')], previews=[dict(url=CDN)], screenshots=[dict(url=W.BILDER + 's%d.jpg' % i) for i in range(2)])
+for x in W.uploads():                                # every own push so far holds the whole gallery
+    if x['guid'] == GU: galerie(Path(x['ordner']), 2)
+w.welt_zeit = 0; uhr[0] += h(2); runde(an=False); (q / 'Assets/a.emat').write_bytes(b'noch neuer')
+live = shop[GU]['currentVersionNumber']; d = W.push_daten(GU); form = lambda d, **x: {**d['texte'], 'version': d.get('version', ''), 'notiz': '', 'vorschau': d['bild'], 'galerie': list(d['galerie']), **x}
+gleich('form holds the page', (d['live'], d['nie'], d['hindernis'], d['fenster'], d['texte']), (live, False, '', '', dict(name='Mein Ghillie', kategorien=['PROPS', 'EFFECTS'], tags='GHILLIE', lizenz='Custom license', sichtbar='Public', kurz='Kurz', lang='Lang\nZeile')))
+gleich('form holds the pictures', (d['bild'], len(d['galerie'])), (CDN, 2)); gleich('foreign mods have no form', (W.push_daten(BOO), W.push_daten(FALSCH), W.push_daten('0' * 16)), (None, None, None))
+weg = lambda **x: (W.einwand(d, form(d, **x)), W.braucht_fenster(d, form(d, **x)))
+gleich('only version and note: no window', weg(notiz='neu'), ('', False)); gleich('other order of tags is no change', W.geaendert(d, form(d, kategorien=['EFFECTS', 'PROPS'], lang='Lang\nZeile\n'))[0], [])
+gleich('texts need the window, and a license text', weg(kurz='Neu'), ('Für „Custom license“ muss der Lizenztext als license.txt im Projektordner liegen.', True)); (q / 'LICENSE.txt').write_text('x'); d = W.push_daten(GU); gleich('with it they go', weg(kurz='Neu'), ('', True))
+gleich('an emptied gallery needs the window', weg(galerie=[])[1], True); gleich('new pictures do not', weg(vorschau=str(q / 'thumbnail.png')), ('', False))
+gleich('too long', [weg(**x)[0][:20] for x in (dict(name='n' * 31), dict(kurz='k' * 1025), dict(lang='a\n' * 1700), dict(notiz='x' * 30001))], ['Der Name ist zu lang', 'Der Kurztext ist zu ', 'Die Beschreibung ist', 'Der Änderungstext is'])
+gleich('old or odd version', [weg(version=x)[0][:24] for x in (live, '1.2', '9.9.9 & x')], ['Die Version muss höher s', 'Die Version braucht die ', 'Die Version braucht die '])
+gleich('missing values', (weg(kategorien=[])[0], weg(name='', vorschau='')[0]), ('Es fehlt noch: Kategorien.', 'Es fehlt noch: Name, Vorschaubild.')); gleich('unknown choice', weg(lizenz='MIT')[0], 'Diese Auswahl kennt die Workbench nicht.')
+(q / 'gross.png').write_bytes(b'0' * (2 * 1024 * 1024 + 1)); gleich('pictures: size, kind, missing', [weg(galerie=[str(q / x)])[0][:30] for x in ('gross.png', 'LIESMICH.md', 'weg.png')], ['Das Bild gross.png ist größer ', 'Das Bild LIESMICH.md ist nicht', 'Das Bild weg.png ist nicht les']); (q / 'gross.png').unlink()
+uhr[0] += h(30); runde(an=False); x = shop.pop(BOO); uhr[0] += h(30); runde(an=False); gleich('a foreign mod stays foreign when its page is gone', W.push_daten(BOO), None); shop[BOO] = x
+o = push(GU, 'Mein Ghillie', live, 40); galerie(o, 2); galerie(W.CACHE / GU, 11); gleich('old folders with more pictures than the page do not count', len(W.bilder(W.vorlage(GU, 'M', '9.0.0', '', [x for x in W.uploads() if x['guid'] == GU])['ordner'])), 2)
+# an order with new pictures, out of the window program itself
+echt_urlopen, geladen = W.urllib.request.urlopen, []
+W.urllib.request.urlopen = lambda r, timeout: (geladen.append(r.full_url), types.SimpleNamespace(read=lambda: b'vom Workshop'))[1]
+api = APP.Api(); api._w = w; w.an = False; api.push_daten(GU); neu = [str(q / 'thumbnail.png'), W.BILDER + 's0.jpg']
+gleich('order out of the form', api.beauftragen(GU, form(d, notiz='Bilder', galerie=neu)), dict(weg='ohne')); a = W.laden('auftraege.json', {})[GU]
+gleich('chosen pictures are copied', (Path(a['vorschau']).read_bytes(), [Path(x).read_bytes() for x in a['galerie']], len(geladen)), (b'vom Workshop', [b'x', b'vom Workshop'], 2))
+u = {**W.vorlage(GU, 'M', d['version'], '', W.uploads()), **{k: a[k] for k in ('vorschau', 'galerie')}}; gleich('and used for the push', (W.hindernis(u, True), W.vorschaubild(u)), ('', Path(a['vorschau'])))
+Path(a['galerie'][0]).unlink(); gleich('a lost copy stops the push', 'nicht mehr da' in W.hindernis(u, True), True); api.abbestellen(GU); gleich('taken back with its pictures', (W.laden('auftraege.json', {}), (W.DATEN / 'auftrag' / GU).exists()), ({}, False))
+# texts of a push that is not live yet
+o = push(GU, 'Mein Ghillie', d['version'], (T - uhr[0]).total_seconds() / 3600); m = json.loads((o / 'manifest.json').read_text()); m['asset'].update(name='Mein Ghillie', summary='Ganz neu', description='Lang\nZeile', license='Custom license', tags=['PROPS', 'GHILLIE', 'EFFECTS']); (o / 'manifest.json').write_text(json.dumps(m))
+x = [x for x in W.uploads() if x['guid'] == GU][-1]; gleich('a repeat would bring the old texts back', W.fremd(x), W.NEUE_TEXTE % 'Kurztext'); d2 = W.push_daten(GU); gleich('form suggests the newer texts', (d2['vorschlag']['texte']['kurz'], d2['texte']['kurz'], W.braucht_fenster(d2, form(d2, **d2['vorschlag']['texte']))), ('Ganz neu', 'Kurz', True))
+for k_ in ('license',): m['asset'].pop(k_)
+m['asset']['summary'] = 'Kurz'; (o / 'manifest.json').write_text(json.dumps(m)); gleich('fields a manifest does not hold are no change', W.fremd(x), '')
+W.sichern('auftraege.json', {GU: dict(version='0.0.1', notiz='', zeit=(T - h(9999)).isoformat())}); runde(an=False); gleich('an order ends when a higher version went out', W.laden('auftraege.json', 1), {})
+gleich('version above the pending push', W.einwand(d2, form(d2, version=d['version'])), 'Die Version muss höher sein als %s.' % d['version'])
+gleich('lost with the same content: again through the window, not without', (W.einwand({**d, 'neu': dict(art='gleich', basis='99.0.0'), 'fenster': 'x'}, form(d)), W.einwand({**d, 'neu': dict(art='gleich', basis='99.0.0')}, form(d))[:20]), ('', 'Es gibt nichts Neues'))
+# the publish window, with a stand-in for the Workbench
+auf, gefuellt, zustand = [], [], [None]
+W.fenster_start = lambda a: (auf.append(a), types.SimpleNamespace(pid=1, poll=lambda: zustand[0]))[1]; W.formular.oeffne = lambda pid, lebt: 7; W.formular.nach_vorn = lambda h: None; W.formular.fuelle = lambda pid, h, v: (gefuellt.append(v), ['tags'])[1]
+p_, nicht = W.im_fenster(d2, form(d2, kurz='Ganz neu', notiz='Text'), lambda t: None)
+gleich('window gets version, note, all pictures and only the changed text', (sorted(gefuellt[0]), gefuellt[0]['kurz'], gefuellt[0]['bilder'].count('\n') + 1, nicht), (['bilder', 'kurz', 'notiz', 'version', 'vorschau'], 'Ganz neu', 2, ['Tags'])); gleich('pictures lie ready', all(Path(x).is_file() for x in [gefuellt[0]['vorschau'], *gefuellt[0]['bilder'].split('\n')]), True)
+offen[0] = True
+try: W.im_fenster(d2, form(d2), print); gleich('open Workbench', 1, 0)
+except W.formular.Fehler as e: gleich('open Workbench: no second one', 'schon offen' in str(e), True)
+offen[0] = False; (q / 'data.pak').write_bytes(b'x')
+try: W.im_fenster(d2, form(d2), print); gleich('leftovers', 1, 0)
+except W.formular.Fehler as e: gleich('leftovers in the folder: no window', 'data.pak' in str(e), True)
+(q / 'data.pak').unlink()
+def log(n, zeile): (W.LOGS / n).mkdir(); (W.LOGS / n / 'console.log').write_text(zeile + '\nProject uploaded successfully')
+start = W.time.time(); log('logs_a', "CLI Params: -wbModule ResourceManager -wbsilent -gproj %s -publishAddon" % (q / 'addon.gproj')); gleich('uploads of other Workbenches do not count', W.fenster_log(GU, start), 0); log('logs_b', 'CLI Params: -wbModule ResourceManager -run -gproj %s' % (q / 'addon.gproj')); gleich('own window counts', W.fenster_log(GU, start), 1)
+api._w = types.SimpleNamespace(fenster=True, an=False); meldung = []; api._melde = lambda t, wichtig=False: meldung.append(t); W.TAKT, zustand[0] = 0, 0; W.fenster_log = lambda g, ab: 0; api._publish_fenster(d2, form(d2, kurz='x')); gleich('closed without a push', (meldung[-1].endswith('ohne Push geschlossen'), 'Trag bitte selbst ein: Tags' in meldung[-2], api._w.fenster, api._formular, (W.DATEN / '_fenster').exists()), (True, True, False, None, False))
+# first version
+projekt(NEU, 'Ganz Neu'); runde(an=False); d = W.push_daten(NEU); gleich('first version: form with project name and picture', (d['nie'], d['version'], d['texte']['name'], Path(d['bild']).name, d['hindernis']), (True, '1.0.0', 'Ganz Neu', 'thumbnail.png', ''))
+gleich('first version: what is missing', W.einwand(d, form(d)), 'Es fehlt noch: Kategorien, Kurztext, Beschreibung.'); voll = form(d, kategorien=['PROPS'], kurz='k', lang='l'); gleich('first version goes through the window', (W.einwand(d, voll), W.braucht_fenster(d, voll)), ('', True))
+gefuellt.clear(); W.im_fenster(d, voll, lambda t: None); gleich('first version: every field, no change note', sorted(gefuellt[0]), sorted(['name', 'kategorien', 'tags', 'lizenz', 'sichtbar', 'kurz', 'lang', 'version', 'vorschau', 'bilder'])); W.fenster_weg()
+W.urllib.request.urlopen = echt_urlopen
+# start with Windows, in a key of its own: the real one is never touched
+L.LAUF, L.FREIGABE = r'Software\EnfusionControlTest\Run', r'Software\EnfusionControlTest\Approved'
+try:
+    gleich('start with Windows: off, on, off', (L.autostart(), L.autostart(True), L.autostart(), L.autostart(False), L.autostart(False)), (False, True, True, False, False)); L.autostart(True)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, L.FREIGABE) as k: winreg.SetValueEx(k, L.NAME, 0, winreg.REG_BINARY, bytes([3] + [0] * 11))
+    gleich('switched off in the Task Manager counts', L.autostart(), False); gleich('and can be switched on again', L.autostart(True), True)
+finally:
+    for x in (L.LAUF, L.FREIGABE, r'Software\EnfusionControlTest'):
+        try: winreg.DeleteKey(winreg.HKEY_CURRENT_USER, x)
+        except OSError: pass
 # 1: every address is a new one, old copies are refused
 import io, email.message
 urls, age = [], ['']
