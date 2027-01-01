@@ -1,5 +1,7 @@
-"""Builds App/Enfusion Control.exe. App/daten stays as it is. Close the program first. .venv/Scripts/python bauen.py"""
-import pathlib, shutil, subprocess, sys
+"""Builds App/Enfusion Control.exe. App/daten stays as it is. Close the program first, or let it wait for that.
+
+.venv/Scripts/python bauen.py [--warten]"""
+import pathlib, re, shutil, subprocess, sys, time
 from PIL import Image, ImageDraw
 
 H = pathlib.Path(__file__).parent
@@ -17,12 +19,24 @@ for name, farben in (('an', ('#8cc0d6', '#ff8c0a', '#93c46a')), ('aus', ('#8a8d7
     b.save(H / 'web' / (name + '.ico'), sizes=[(s, s) for s in (16, 20, 24, 32, 48)])
 subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--log-level', 'WARN', '--windowed', '--name', 'Enfusion Control', '--icon', BAU / 'symbol.ico', '--add-data', '%s;web' % (H / 'web'),
                 '--exclude-module', 'PIL', '--exclude-module', 'tkinter', '--distpath', BAU / 'dist', '--workpath', BAU / 'work', '--specpath', BAU, H / 'app.py'], check=True)
-neu, exe = BAU / 'dist/Enfusion Control', APP / 'Enfusion Control.exe'
+neu, exe, bereit, alt = BAU / 'dist/Enfusion Control', APP / 'Enfusion Control.exe', APP / '_neu', APP / '_alt'
 APP.mkdir(exist_ok=True)
-if exe.exists():
-    exe.unlink()                                                                # fails while the program runs, nothing is half replaced then
-shutil.rmtree(APP / '_internal', ignore_errors=True)
-shutil.copytree(neu / '_internal', APP / '_internal')
-shutil.copy2(neu / 'Enfusion Control.exe', exe)
-shutil.copy2(H / 'LIESMICH.md', APP)
+for o in (bereit, alt):
+    shutil.rmtree(o, ignore_errors=True)
+shutil.copytree(neu, bereit)                                                    # everything is there before the old one goes, the change itself takes no time
+while exe.exists():
+    try:
+        exe.unlink()                                                            # fails while the program runs, nothing is half replaced then
+    except PermissionError:
+        if '--warten' not in sys.argv:
+            shutil.rmtree(bereit)
+            raise
+        time.sleep(1)
+if (APP / '_internal').exists():
+    (APP / '_internal').rename(alt)
+(bereit / '_internal').rename(APP / '_internal')
+(bereit / 'Enfusion Control.exe').rename(exe)
+for o in (bereit, alt):
+    shutil.rmtree(o, ignore_errors=True)
+(APP / 'LIESMICH.md').write_text(re.sub(r'(?m)^(!\[|\*Alle Bilder).*\n\n?', '', (H / 'LIESMICH.md').read_text(encoding='utf-8')), encoding='utf-8')      # the pictures are only on GitHub
 print('fertig:', exe)

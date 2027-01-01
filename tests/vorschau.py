@@ -2,6 +2,7 @@
 
 python tests/vorschau.py            look at it and press everything, even the switch is harmless here
 python tests/vorschau.py --schliessen  closes the window in the middle of a push, with the real question
+python tests/vorschau.py --bilder de|en  pictures for the two guides, see tests/bilder.py
 python tests/vorschau.py --pruefen  clicks through it by itself, checks the results and saves pictures to build/bilder
 """
 import ctypes, datetime as D, json, os, pathlib, subprocess, sys, tempfile, time, urllib.error
@@ -54,6 +55,10 @@ MODS = [('Wookie Modular Ghillie', [('1.4.2', 29)], [('1.4.2', 31, 1, ''), ('1.4
         ('Wookie Ghillie - Waving Leaves', [('1.0.1', 200)], [('1.0.1', 202, 1, ''), ('1.0.2', 20, 0, 'von Hand abgebrochen')], 0),
         ('Wookie_Ghilliesuit', [('1.3.27', 3300)], [], 125), ('Wookie_Ghilliegloves', [('1.0.18', 3300)], [], 0),
         ('Wookie_Ghillieboots', [('1.4.16', 58)], [('1.4.16', 60, 1, '')], 4), ('WKI Kill Confirmed', [('1.0.1', 3600)], [], 0), ('Wookie_core', [('1.0.2', 4000)], [], 0), ('Simple_Ricehat', [('1.1.19', 8000)], [], None)]
+LOKAL, FREMD, NOTIZ, KURZ, LANG = ('Wookie Silencer', 'Wookie_Billboard'), ('Nasty SKS', 'BooNasty'), '- Erfundener Änderungstext\n- <b>kein HTML</b>', 'Erfundener Kurztext zu %s.', 'Erfundene Beschreibung\nmit zwei Zeilen'
+if '--bilder' in sys.argv:
+    import bilder as B
+    MODS, LOKAL, FREMD, NOTIZ, KURZ, LANG, farbe, K.statistik_seite, K.AUTOR['name'] = B.MODS, B.LOKAL, B.FREMD, B.NOTIZ, B.KURZ, B.LANG, B.tarn, B.statistik, B.AUTOR
 shop, hist = {}, {}
 inhalt = lambda i: b'Inhalt %d' % i
 
@@ -67,7 +72,7 @@ def projekt(ordner, guid, name, anders=0):
 
 def im_workshop(guid, name, versionen, autor=K.AUTOR['id'], wer=K.AUTOR['name']):
     v = [dict(version=n, createdAt=iso(NUN - h(a + 2)), updatedAt=iso(NUN - h(a)), published=True) for n, a in versionen]
-    shop[guid] = dict(id=guid, name=name, summary='Erfundener Kurztext zu %s.' % name, description='Erfundene Beschreibung\nmit zwei Zeilen', license='Arma Public License (APL)', downloads=1000 + len(name) * 37, averageRating=.8, ratingCount=12, currentVersionSize=5e6, gameVersion='1.6.0', previews=[dict(url=K.BILDER + 'a.jpg', thumbnails={'image/jpeg': [dict(url=K.BILDER + 'a.jpg', width=640)]})], screenshots=[dict(url=K.BILDER + 'b.jpg')] if name == 'Wookie_Ghilliesuit' else [], tags=[dict(name='CHARACTERS')] + ([dict(name='GHILLIE')] if 'Adaptive' in name else []), author=dict(id=autor, username=wer), currentVersionNumber=versionen[0][0], createdAt=v[0]['createdAt'], updatedAt=v[0]['updatedAt'], versions=v)
+    shop[guid] = dict(id=guid, name=name, summary=KURZ.replace('%s', name), description=LANG, license='Arma Public License (APL)', downloads=1000 + len(name) * 37, averageRating=.8, ratingCount=12, currentVersionSize=5e6, gameVersion='1.6.0', previews=[dict(url=K.BILDER + 'a.jpg', thumbnails={'image/jpeg': [dict(url=K.BILDER + 'a.jpg', width=640)]})], screenshots=[dict(url=K.BILDER + 'b.jpg')] if name == 'Wookie_Ghilliesuit' else [], tags=[dict(name='CHARACTERS')] + ([dict(name='GHILLIE')] if 'Adaptive' in name else []), author=dict(id=autor, username=wer), currentVersionNumber=versionen[0][0], createdAt=v[0]['createdAt'], updatedAt=v[0]['updatedAt'], versions=v)
 
 
 for i, (name, live, pushes, anders) in enumerate(MODS):
@@ -77,14 +82,14 @@ for i, (name, live, pushes, anders) in enumerate(MODS):
     (K.CACHE / g).mkdir(parents=True)
     for v, vor, belegt, warum in pushes:
         z = K.PUBLISH / ('%s_%s_%s' % (name, v, vor)); z.mkdir(parents=True); (z / 'previewImage.png').write_text('bild'); pak(z / 'data.pak', {'%d.emat' % i: inhalt(i) for i in range(130)}); (z / 'addon.gproj').write_bytes((K.ADDONS / name / 'addon.gproj').read_bytes())
-        (z / 'manifest.json').write_text(json.dumps(dict(asset=dict(id=g, name=name, version=v, changelog='- Erfundener Änderungstext\n- <b>kein HTML</b>'), files=[dict(name='data.pak', sha256=v)])), encoding='utf-8')
+        (z / 'manifest.json').write_text(json.dumps(dict(asset=dict(id=g, name=name, version=v, changelog=NOTIZ), files=[dict(name='data.pak', sha256=v)])), encoding='utf-8')
         hist[z.name] = {**K.manifest(z), 'zeit': (NUN - h(vor)).isoformat(), 'sicher': bool(belegt), 'abbruch': warum}
     if name != 'Wookie_Ghilliesuit':
         (K.CACHE / g / 'manifest.json').write_text(json.dumps(dict(asset=dict(id=g, name=name, version='0'), files=[]))); (K.CACHE / g / 'previewImage.png').write_text('bild')
         os.utime(K.CACHE / g / 'manifest.json', (1, 1))
-for i, n in enumerate(('Wookie Silencer', 'Wookie_Billboard')): projekt(n, GUID(50 + i), n)
-(K.ADDONS / 'Wookie_Billboard/Scripts/WorkbenchGame/EnfusionMCP').mkdir(parents=True); (K.ADDONS / 'Wookie Silencer/thumbnail.png').write_bytes(farbe('#9a5b2f'))
-projekt('NastySKS', GUID(60), 'Nasty SKS'); im_workshop(GUID(60), 'Nasty SKS', [('0.0.3', 5000)], 'fremd', 'BooNasty')
+for i, n in enumerate(LOKAL): projekt(n, GUID(50 + i), n)
+(K.ADDONS / LOKAL[1] / 'Scripts/WorkbenchGame/EnfusionMCP').mkdir(parents=True); (K.ADDONS / LOKAL[0] / 'thumbnail.png').write_bytes(farbe('#9a5b2f'))
+projekt(FREMD[0].replace(' ', ''), GUID(60), FREMD[0]); im_workshop(GUID(60), FREMD[0], [('0.0.3', 5000)], 'fremd', FREMD[1])
 im_workshop(GUID(61), 'Ghillie vom falschen WallBangZ', [('1.0.0', 50)], 'faelschung', 'WallBangZ')
 
 
@@ -125,6 +130,7 @@ def pruefen(f, api):
                 ok[0] += 1; print('ok  ', name); return
             time.sleep(.15)
         raise AssertionError('%s | %s | %s' % (name, ausdruck, js('document.body.innerText')))
+    SEITLICH = "(m=>m.scrollWidth<=m.clientWidth)(document.querySelector('main:not([hidden])'))"
     try:
         zeile = lambda n: "[...document.querySelectorAll('#lage .mod')].find(m=>m.querySelector('b').textContent.startsWith('%s'))" % n
         text = lambda n, was: zeile(n) + ".textContent.includes('%s')" % was
@@ -170,7 +176,7 @@ def pruefen(f, api):
         js("document.getElementById('an').click()"); warte('switched off', "document.getElementById('an-titel').textContent=='Wächter ist aus'"); time.sleep(.5); warte('idle again', "document.getElementById('taetig').hidden", 30); bild('6_danach')
         js(zeile('Wookie Adaptive') + ".querySelector('.name').click()"); js("[...document.querySelectorAll('.mehr .knopf')].find(b=>b.textContent.startsWith('Workshop')).click()"); time.sleep(.3); assert geoeffnet and '?t=' in geoeffnet[0]
         js("document.querySelector('[data-sicht=mods]').click()"); warte('mods view', "document.querySelectorAll('#mods-da .eintrag').length==12&&document.querySelectorAll('#mods-lokal .eintrag').length==3")
-        warte('foreign project is named', "document.getElementById('mods-lokal').textContent.includes('gehört BooNasty, wird nie gepusht')&&document.querySelectorAll('#mods-lokal .knopf').length==2"); time.sleep(.3); bild('7_mods')
+        warte('foreign project is named', "document.getElementById('mods-lokal').textContent.includes('gehört BooNasty, wird nie gepusht')&&document.querySelectorAll('#mods-lokal .knopf').length==2"); warte('no mod row sticks out sideways', SEITLICH); time.sleep(.3); bild('7_mods')
         lokal = lambda n: "[...document.querySelectorAll('#mods-lokal .eintrag')].find(m=>m.textContent.includes('%s')).querySelector('.knopf').click()" % n
         js(lokal('Silencer')); warte('first version: open form with a hint', "document.getElementById('push').open&&document.getElementById('push-seite').open&&document.getElementById('push-info').textContent.startsWith('Diese Mod war noch nie im Workshop')&&document.getElementById('push-version').value=='1.0.0'&&document.getElementById('push-name').value=='Wookie Silencer'&&document.getElementById('push-notiz-feld').hidden"); time.sleep(.3); bild('7b_erste_version')
         js("document.getElementById('push-ok').click()"); warte('first version: what is missing is named', "document.getElementById('push-hindernis').textContent=='Es fehlt noch: Kategorien, Kurztext, Beschreibung.'"); js("document.querySelector('#push [value=zu]').click()")
@@ -192,7 +198,7 @@ def pruefen(f, api):
         warte('the error is English too', "document.getElementById('fehler').textContent.startsWith('The Workshop cannot be read right now')")
         f.resize(940, 640); time.sleep(.8); bild('9_klein'); warte('nothing sticks out sideways', 'document.documentElement.scrollWidth<=innerWidth')
         js("document.getElementById('sprache').click()"); warte('back to German', "document.documentElement.lang=='de'&&document.getElementById('an-titel').textContent=='Wächter ist aus'&&document.querySelector('[data-sicht=protokoll]').textContent=='Protokoll'&&document.getElementById('fehler').textContent.startsWith('Der Workshop ist gerade')&&document.getElementById('titel').textContent.includes('unterwegs')")
-        time.sleep(.3); bild('14_klein_de'); warte('nothing sticks out sideways in German', 'document.documentElement.scrollWidth<=innerWidth'); assert K.laden('einstellungen.json', {})['sprache'] == 'de'
+        time.sleep(.3); bild('14_klein_de'); warte('nothing sticks out sideways in German', 'document.documentElement.scrollWidth<=innerWidth'); js("document.querySelector('[data-sicht=mods]').click()"); warte('nor in the small list of mods', "document.querySelectorAll('#mods-lokal .eintrag').length==3&&" + SEITLICH); js("document.querySelector('[data-sicht=lage]').click()"); assert K.laden('einstellungen.json', {})['sprache'] == 'de'
         assert laut, 'important messages must be noticed'
         # the symbol next to the clock
         from System import Action
@@ -238,5 +244,8 @@ if __name__ == '__main__':
     if '--schliessen' in sys.argv:
         A.NAME, A.SPERRE = 'Enfusion Control (Schließen)', 'EnfusionControlSchliessen'; os.environ['ENFUSION_TEST_LAGE'] = 'tot'
         A.main(schliessen, focus=False); print('ok   window is closed')
+    elif '--bilder' in sys.argv:
+        A.NAME = A.SPERRE = 'EnfusionControlBilder_' + B.SPRACHE; os.environ['ENFUSION_TEST_PAUSE'] = '4'
+        A.main(B.machen, focus=False, x=-4000, y=0)
     else:
         A.main(pruefen if '--pruefen' in sys.argv else None, **(dict(focus=False) if '--pruefen' in sys.argv else {}))

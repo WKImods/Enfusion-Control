@@ -1,9 +1,9 @@
 # Enfusion Control: Stand
 
 ## Nächste Schritte (Vorgaben des Nutzers, 01.01.2027)
-1. Erledigt: Software als `App\Enfusion Control.exe`, Verknüpfung auf dem Desktop, Sprachknopf, Sortierung, Infofeld, Zahlen von reforgermods.com, Push-Formular mit allen Publish-Feldern, Symbol neben der Uhr, privates GitHub-Repo.
+1. Erledigt: Software als `App\Enfusion Control.exe`, Verknüpfung auf dem Desktop, Sprachknopf, Sortierung, Infofeld, Zahlen von reforgermods.com, Push-Formular mit allen Publish-Feldern, Symbol neben der Uhr, öffentliches GitHub-Repo mit Bildern (`tests/vorschau.py --bilder de|en`).
 2. Jetzt: der Nutzer testet eine Weile.
-3. Erst danach: Public-Version PLANEN. Man trägt den eigenen Workshop-Namen ein, die Software prüft über die Workshop-Identität, ob es wirklich dieser Autor ist, und bietet dann dieselben Möglichkeiten. Grundlage: `AUTOR` in `kern.py` (feste ID). Offen: wie jemand nachweist, dass der Account seiner ist.
+3. Erst danach: Public-Version PLANEN. Man trägt den eigenen Workshop-Namen ein, die Software prüft über die Workshop-Identität, ob es wirklich dieser Autor ist, und bietet dann dieselben Möglichkeiten. Grundlage: `AUTOR` in `kern.py` (feste ID). Offen: wie jemand nachweist, dass der Account seiner ist. Vorher klären: Name ohne „Enfusion“ vorne (eingetragene Marke), kurze Anfrage an Bohemia, Lizenz fürs Repo, Lizenztexte der Bibliotheken bei einer fertigen `.exe`.
 
 ## Vorschläge (noch nicht beauftragt)
 Stand 01.01.2027: 10 von 31 Mods gehen ohne Fenster raus, 12 über das ausgefüllte Publish-Fenster. Gesperrt sind 6 mit `EnfusionMCP` im Projekt, 1 mit fehlender Abhängigkeit und 2 ohne Projekt auf diesem Rechner.
@@ -12,10 +12,19 @@ Stand 01.01.2027: 10 von 31 Mods gehen ohne Fenster raus, 12 über das ausgefül
 3. Crash-Wächter als eigener Bereich.
 
 ## Nicht getestet
-- Ein echter Push aus der Software (nur mit nachgemachter Workbench), auch neue Versionen und Mods mit fremden Abhängigkeiten.
-- Der Klick auf Publish im ausgefüllten Fenster. Das Ausfüllen selbst lief zweimal vollständig an einer eigenen Test-Workbench: erste Version (erfundenes Projekt) und Update.
+- Mods mit Abhängigkeiten von anderen Autoren über einen echten Push.
+- Ob der Wächter einen verlorenen Push im echten Betrieb so lange wiederholt, bis er live ist.
 - Dauerlauf über Stunden mit eingeschaltetem Wächter.
 - Start mit Windows über eine echte Neuanmeldung (nur mit eigenem Testschlüssel geprüft).
+
+## Echt gelaufen (01.01.2027, vom Nutzer gestartet)
+- Wiederholter Push und neue Version ohne Fenster: Adaptive Camosuit 2.1.0 und Modular Ghillie 1.4.5, beide vollständig hochgeladen.
+- Zwei erste Versionen über das ausgefüllte Publish-Fenster, Publish vom Nutzer gedrückt, Upload danach erkannt.
+
+## Rechtliches (Stand 01.01.2027, keine Rechtsberatung)
+- Bohemias Nutzungsregeln erlauben eigene Tools ohne Bohemia-Inhalte. Lizenz der Arma Reforger Tools: nur nicht-kommerziell, also nichts verkaufen und nichts nur für Spender.
+- Die Wartezeiten vor einem neuen Push (gut 3 Stunden, mindestens 30 Minuten zwischen zwei Versuchen) fest lassen: Bohemia darf den Zugang jederzeit einschränken.
+- Hinweis „inoffiziell“ steht im Fenster unten und oben in README und LIESMICH.
 
 ## Tests
 `tests/test_kern.py`, `tests/test_upload.py`, `tests/test_sprache.py` (braucht node), `tests/vorschau.py --pruefen` und `--schliessen` (echtes Fenster, erfundene Daten).

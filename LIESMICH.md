@@ -1,6 +1,12 @@
 # Enfusion Control
 
+> **Inoffizielles Tool.** Enfusion Control gehört nicht zu Bohemia Interactive a.s. und ist nicht von Bohemia genehmigt. Bohemia Interactive, ARMA, ARMA REFORGER, ENFUSION und alle zugehörigen Logos sind Marken oder eingetragene Marken der Bohemia Interactive a.s.
+
 Zeigt für alle Workshop-Mods von WallBangZ, was live ist, was gepusht, aber noch nicht live ist, was abgebrochen wurde und was noch nicht gepusht ist. Eingeschaltet pusht der Wächter so lange, bis die Version wirklich live ist.
+
+![Übersicht: ein verlorener Push wird gerade neu hochgeladen](docs/bilder/uebersicht_de.png)
+
+*Alle Bilder auf GitHub zeigen erfundene Mods und Zahlen.*
 
 ## Starten
 Doppelklick auf **Enfusion Control** auf dem Desktop. Nach jedem Start ist der Wächter aus und zeigt nur an. Ein zweiter Doppelklick holt das offene Fenster nach vorn.
@@ -14,6 +20,8 @@ Doppelklick auf **Enfusion Control** auf dem Desktop. Nach jedem Start ist der W
 | Live und aktuell | Version und Datum, seit wann sie live ist. |
 
 Ein Klick auf eine Mod zeigt Bild, Downloads, Bewertung, Größe, Tags, alle Pushes, die geänderten Dateien und den Link zur Workshop-Seite. Hältst du die Maus auf eine Mod, erscheint das Wichtigste davon kurz daneben. Spieler und Server kommen von reforgermods.com, dort stehen nur Mods, die gerade auf Servern laufen.
+
+![Details einer Mod](docs/bilder/details_de.png)
 
 **Sortieren nach** ordnet nach Name, Datum, Downloads, Bewertung, Spielern, Servern oder Größe, der Pfeil daneben dreht die Reihenfolge.
 
@@ -35,7 +43,12 @@ Er pusht nicht, sondern nennt den Grund, wenn
 ## Update pushen und Erste Version pushen
 Das Formular hat alle Felder des Publish-Fensters: Version, Änderungstext, Name, Vorschaubild, Galerie, Kurztext, Beschreibung, Kategorien, Tags, Lizenz und Sichtbarkeit. Bei Updates steht darin, was gerade im Workshop steht. Über dem Knopf steht immer, welchen Weg der Push nimmt:
 - **Auftrag anlegen**: Version, Änderungstext und Bilder gehen ohne Workbench-Fenster raus, sobald der Wächter an ist.
+
+![Formular für ein Update](docs/bilder/update_de.png)
+
 - **Publish-Fenster ausfüllen**: Erste Versionen und geänderte Texte, Tags, Kategorien, Lizenz oder Sichtbarkeit nimmt die Workbench nur in ihrem eigenen Fenster an. Enfusion Control öffnet die Workbench, füllt alles aus (etwa eine Minute, so lange dort nichts anklicken) und holt das Fenster nach vorn. Du prüfst und drückst dort selbst auf **Publish**. Die Workbench muss vorher zu sein.
+
+![Formular für die erste Version](docs/bilder/erste_version_de.png)
 
 Grenzen: Name 30 Zeichen, Kurztext 1024, Beschreibung 5000, Bilder PNG oder JPG bis 2 MB. Für „Custom license“ muss der Text als `license.txt` im Projektordner liegen. Mitwirkende (Contributors) trägst du direkt im Workbench-Fenster ein.
 
@@ -46,8 +59,12 @@ Solange Enfusion Control läuft, steht neben der Uhr ein Symbol: farbig, wenn de
 - Mit Windows starten: ist aus, bis du es einschaltest. Der Wächter selbst bleibt auch dann aus.
 - Beim Schließen hier weiterlaufen: das X schließt dann nur das Fenster, Beenden geht über das Menü.
 
+![Menü des Symbols](docs/bilder/symbol_de.png)
+
 ## Mods
 Neue Mods von WallBangZ kommen von selbst in die Liste. Bei Ghillie-Mods ist „Pushen, bis live“ an, bei allen anderen aus. Beides kannst du dort umstellen.
+
+![Liste der Mods](docs/bilder/mods_de.png)
 
 ## Sprache
 Der Knopf **English** oben schaltet alles auf Englisch, **Deutsch** wieder zurück. Die Wahl bleibt gespeichert. Mod-Namen und deine Änderungstexte werden nicht übersetzt, `protokoll.log` bleibt deutsch.

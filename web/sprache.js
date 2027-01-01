@@ -4,6 +4,7 @@
 const EN = {
   'Bereiche': 'Sections', 'Workshop': 'Workshop', 'Mods': 'Mods', 'Protokoll': 'Log', 'Enfusion Control': 'Enfusion Control',
   'Wächter ist aus': 'Watcher is off', 'Wächter ist an': 'Watcher is on', 'Es wird nur angezeigt.': 'Display only.', 'Er pusht, bis alles live ist.': 'It pushes until everything is live.',
+  'Inoffizielles Tool, nicht von Bohemia Interactive. ARMA, ARMA REFORGER und ENFUSION sind Marken der Bohemia Interactive a.s.': 'Unofficial tool, not made by Bohemia Interactive. ARMA, ARMA REFORGER and ENFUSION are trademarks of Bohemia Interactive a.s.',
   'Lese den Workshop': 'Reading the Workshop', 'Jetzt prüfen': 'Check now',
   'Gepusht, noch nicht live': 'Pushed, not live yet', 'Pushen, bis live': 'Push until live', 'Abgebrochen': 'Aborted', 'Noch nicht gepusht': 'Not pushed yet', 'Live und aktuell': 'Live and up to date',
   'Die Liste kommt aus dem Workshop und ergänzt sich selbst. Entscheidend ist das Konto, nicht der Name: Mods anderer Autoren werden nie gepusht.': 'The list comes from the Workshop and grows by itself. The account decides, not the name: mods of other authors are never pushed.',
