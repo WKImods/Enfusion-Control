@@ -66,7 +66,7 @@ function ordnen() {
   for (const b of document.querySelectorAll('[data-richtung]')) { b.hidden = feld === 'ghillie'; b.textContent = ab ? T('absteigend') : T('aufsteigend'); }
 }
 
-// ---------- what Workshop and reforgermods.com tell about a mod ----------
+// ---------- what Workshop and MoDiscover tell about a mod ----------
 const ganz = n => n.toLocaleString(SPRACHE === 'en' ? 'en-GB' : 'de-DE');
 const da = x => x != null && x !== '';
 function zahlen(x) {
@@ -84,9 +84,9 @@ function fakten(x, kurz) {
   if (kurz) { rein(T('Live seit'), WERT.live(x) ? uhr(WERT.live(x)) : null); rein(T('Version'), x.live ? x.live.version : x.version); }
   rein(T('Größe'), i.groesse ? zahl(i.groesse / 1048576) + ' MB' : null); rein(T('Spielversion'), i.spielversion);
   if (kurz) return el('dl', { class: 'fakten' }, ...r);
-  rein(T('Rang'), s.rang ? '#' + ganz(s.rang) : null); rein(T('Erste Version'), i.erstellt ? uhr(i.erstellt) : null);
+  rein(T('Erste Version'), i.erstellt ? uhr(i.erstellt) : null);
   rein(T('Szenarien'), i.szenarien || null); rein(T('Lizenz'), i.lizenz);
-  rein(T('Braucht'), (i.braucht || []).join(', '), 'breit'); rein(T('Oft zusammen mit'), (s.mit || []).join(', '), 'breit'); rein(T('Tags'), (i.tags || []).join(', ').toLowerCase(), 'breit');
+  rein(T('Braucht'), (i.braucht || []).join(', '), 'breit'); rein(T('Tags'), (i.tags || []).join(', ').toLowerCase(), 'breit');
   return el('dl', { class: 'fakten' }, ...r);
 }
 function infofeld(z) {
@@ -94,7 +94,7 @@ function infofeld(z) {
   const s = stat(z), bild = z.info.bild && el('img', { src: z.info.bild, alt: '', loading: 'lazy' });
   return el('div', { class: 'info' }, bild || el('span'), el('div', {}, z.info.text && el('p', {}, z.info.text), fakten(z),
     s.liste?.length ? el('dl', { class: 'fakten' }, el('div', { class: 'breit' }, el('dt', {}, T('Vollste Server')), el('dd', {}, el('ul', { class: 'wo' }, ...s.liste.map(x => el('li', {}, el('span', {}, `${x.spieler}/${x.plaetze}`), el('div', {}, x.name))))))) : null,
-    el('p', { class: 'quelle' }, T('Workshop, Stand {0}.', uhr(z.gelesen)) + ' ' + (s.server ? T('Spieler und Server von reforgermods.com, Stand {0}.', uhr(s.gelesen)) : s.gelesen ? T('reforgermods.com führt diese Mod gerade nicht.') : ''))));
+    el('p', { class: 'quelle' }, T('Workshop, Stand {0}.', uhr(z.gelesen)) + ' ' + (s.server ? T('Spieler und Server von MoDiscover, Stand {0}.', uhr(s.gelesen)) : s.gelesen ? T('Laut MoDiscover läuft diese Mod gerade auf keinem Server.') : ''))));
 }
 // short look while the mouse rests on a mod. Rows are redrawn at any time, so the whole page is watched instead of every row.
 let blickGuid = null, blickUhr = 0, maus = [0, 0];
@@ -143,7 +143,7 @@ function mehr(z) {
   }
   d.append(el('div', { class: 'knoepfe' },
     el('button', { class: 'knopf', onclick: () => ruf('seite', z.guid) }, T('Workshop-Seite öffnen')),
-    z.live ? el('button', { class: 'knopf', onclick: () => ruf('statistik', z.guid) }, T('Auf reforgermods.com ansehen')) : null,
+    z.live ? el('button', { class: 'knopf', onclick: () => ruf('statistik', z.guid) }, T('Auf MoDiscover ansehen')) : null,
     z.neu.art === 'ohne' ? null : pushKnopf(z, !z.live ? T('Erste Version pushen') : z.neu.anzahl || z.art in RANG ? T('Update pushen') : T('Workshop-Seite ändern')),
     z.auftrag ? el('button', { class: 'knopf', onclick: () => ruf('abbestellen', z.guid).then(holen) }, T('Auftrag {0} zurücknehmen', z.auftrag.version)) : null,
     z.neu.art === 'ohne' ? el('span', { class: 'leise' }, T('Kein Projekt auf diesem Rechner, deshalb nur Anzeige.')) : null));

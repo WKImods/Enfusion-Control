@@ -300,13 +300,22 @@ W.subprocess.run = echt_run
 x = W.angaben(dict(summary='Kurz', previews=[dict(url='u', thumbnails={'image/jpeg': [dict(url=W.BILDER + 'gross', width=1152), dict(url=W.BILDER + 'mittel', width=576), dict(url=W.BILDER + 'klein', width=288)]})], downloads=244550, averageRating=.77, ratingCount=35, currentVersionSize=258426771, gameVersion='1.9', tags=[dict(name='CAMO')], dependencies=[dict(asset=dict(name='Basis'))]))
 gleich('facts of the Workshop', (x['bild'], x['downloads'], x['bewertung'], x['stimmen'], x['tags'], x['braucht']), (W.BILDER + 'mittel', 244550, .77, 35, ['CAMO'], ['Basis'])); gleich('a page without any of it', (W.angaben({})['bild'], W.angaben({})['downloads']), ('', None))
 gleich('pictures of other servers are not loaded', W.angaben(dict(previews=[dict(thumbnails={'a': [dict(url='https://boese.example/x.jpg', width=576)]})]))['bild'], '')
-html = '<main><h1>M</h1><code>%s</code><ul><li>Rank: <strong>#1,291</strong></li><li>Players online: <strong>1,672</strong></li><li>Servers: <strong>157</strong></li></ul><ul><li><a href="https://reforgermods.com/server/1">[NA1] A &amp; B</a> <code>1</code> — 128/128 players · Karte</li><li><a href="https://reforgermods.com/server/2">Leer</a> <code>2</code> — 0/4 players</li></ul><li><a href="https://reforgermods.com/mod/629B2BA37EFFD577">WCS</a> <code>629B2BA37EFFD577</code> — 146 servers</li></main>' % GU
-gleich('numbers of reforgermods.com', W.statistik_lesen(html, GU), dict(rang=1291, spieler=1672, server=157, liste=[dict(name='[NA1] A & B', spieler=128, plaetze=128, szenario='Karte'), dict(name='Leer', spieler=0, plaetze=4, szenario='')], mit=['WCS']))
-gleich('not listed there', W.statistik_lesen('<div id="root"></div>', GU), {}); gleich('page of another mod', W.statistik_lesen(html, DEP), {})
-W.time.sleep, schlaf, gefragt = (lambda s: None), W.time.sleep, []
-def statistik_seite(g): gefragt.append(g); return html if g == GU else 1 / 0
-W.statistik_seite = statistik_seite; r = W.statistiken([GU, DEP]); gleich('asked once per mod, an error stops nothing', (gefragt, r[GU]['server'], 'server' in r[DEP]), ([GU, DEP], 157, False)); W.statistiken([GU, DEP]); gleich('not again within the hour', len(gefragt), 2)
-uhr[0] += h(1.1); W.statistik_seite = lambda g: 1 / 0; gleich('site down: the old numbers stay', W.statistiken([GU])[GU]['server'], 157); W.time.sleep = schlaf
+server = lambda i, voll, platz=128, **x: dict(id='s%d' % i, name='S%d' % i, current_players=voll, player_count_limit=platz, **x)
+netz_s, gefragt = {GU: [server(1, 3), {**server(2, 128), 'name': '[NA1] A & B'}, server(3, None, None)], DEP: None, NEU: [server(i, 1) for i in range(450)]}, []
+echt_s, schlaf = W.statistik_seite, W.time.sleep
+def statistik_seite(g, ab=0): gefragt.append((g, ab)); return __import__('json').dumps(netz_s[g] and netz_s[g][ab:ab + 200])
+W.statistik_seite, W.time.sleep = statistik_seite, lambda s: None
+gleich('players and servers', W.statistik_lesen(GU), dict(spieler=131, server=3, liste=[dict(name='[NA1] A & B', spieler=128, plaetze=128), dict(name='S1', spieler=3, plaetze=128), dict(name='S3', spieler=0, plaetze=0)])); gleich('on no server', W.statistik_lesen(DEP), {})
+gefragt.clear(); gleich('more servers than one answer holds', (W.statistik_lesen(NEU)['server'], gefragt), (450, [(NEU, 0), (NEU, 200), (NEU, 400)]))
+W.sichern('statistik.json', {GU: dict(rang=5, spieler=999, server=999, versucht='9999'), DEP: dict(gelesen='2000', versucht='2000')}); gefragt.clear(); netz_s[BOO] = 5
+r = W.statistiken([GU, DEP, BOO]); gleich('numbers of the site before are gone, each mod is asked once, an error stops nothing', ([g for g, _ in gefragt], r[GU]['server'], 'server' in r[DEP], 'gelesen' in r[BOO]), ([GU, DEP, BOO], 3, False, False)); W.statistiken([GU, DEP, BOO]); gleich('not again within the hour', len(gefragt), 3)
+uhr[0] += h(1.1); W.statistik_seite = lambda g, ab=0: 1 / 0; gleich('site down: the old numbers stay', W.statistiken([GU])[GU]['server'], 3)
+uhr[0] += h(1.1); zu_viel = []
+def voll(g, ab=0): zu_viel.append(g); raise urllib.error.HTTPError('x', 429, 'zu viel', {}, None)
+W.statistik_seite = voll; r = W.statistiken([GU, DEP]); gleich('too many requests: stops at once and keeps the numbers', (zu_viel, r[GU]['server']), ([GU], 3))
+W.statistik_seite, gesendet, oeffnen = echt_s, [], W.urllib.request.urlopen
+W.urllib.request.urlopen = lambda r, timeout: gesendet.append((r.full_url, dict(r.header_items()))) or __import__('io').BytesIO(b'null'); W.statistik_lesen(GU); W.urllib.request.urlopen, W.time.sleep = oeffnen, schlaf
+gleich('only the id of the mod goes out, under our own name', gesendet, [('https://modiscover.eu/api/v1/arma-servers?mod_ids=%s&sort_by=players_desc&limit=200&offset=0' % GU, {'User-agent': W.ABSENDER})])
 n = len(aufrufe); uhr[0] += h(2); w.runde(); gleich('downloads are read again after an hour', '/' + GU in aufrufe[n:], True); n = len(aufrufe); W.sichern('uploads.json', {}); w.runde(); gleich('but not every round', '/' + GU in aufrufe[n:], False)
 # the push window: every field, and which way a push takes
 import app as APP, leiste as L, winreg, types

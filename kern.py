@@ -51,7 +51,8 @@ CACHE = Path(os.environ['LOCALAPPDATA']) / 'Temp/Arma Reforger Workbench/Publish
 TOOLS_APP, SPIEL_APP = 1874910, 1874880       # numbers of the Tools and the game on Steam
 WB, SPIEL = steam(TOOLS_APP, 'Workbench/ArmaReforgerWorkbenchSteamDiag.exe'), steam(SPIEL_APP)
 SEITE = 'https://reforger.armaplatform.com/workshop'
-STATISTIK = 'https://reforgermods.com/mod'
+STATISTIK = 'https://modiscover.eu'          # its terms allow programs to read public data, 120 requests a minute without an account
+ABSENDER = 'EnfusionControl (+https://github.com/WKImods/Enfusion-Control)'      # so its operator knows who asks and where to complain
 BILDER = 'https://ar-gcp-cdn.bistudio.com/'      # pictures are only ever loaded from there
 BASIS = '58D0FB3206B6F859'          # base game, always there
 # whose mods these are, chosen in the window and kept in autor.json. The id decides, a name can be copied. belegt: this computer has proven to be that account.
@@ -301,41 +302,45 @@ def tempo():
     return sorted(v for v in r.values() if v[1] - v[0] < D.timedelta(hours=24))
 
 
-# ---------- players and servers, from reforgermods.com ----------
-def statistik_seite(guid):
-    """The public page of a mod there. Its robots.txt allows these pages and closes /api/ to programs, so nothing else is asked."""
-    return urllib.request.urlopen(urllib.request.Request('%s/%s' % (STATISTIK, guid), headers={'User-Agent': 'Mozilla/5.0'}), timeout=30).read().decode('utf-8', 'replace')
+# ---------- players and servers, from modiscover.eu ----------
+def statistik_seite(guid, ab=0):
+    """200 running servers with this mod, the fullest ones first."""
+    return urllib.request.urlopen(urllib.request.Request('%s/api/v1/arma-servers?mod_ids=%s&sort_by=players_desc&limit=200&offset=%d' % (STATISTIK, guid, ab), headers={'User-Agent': ABSENDER}), timeout=30).read().decode('utf-8')
 
 
-def statistik_lesen(t, guid):
-    """{} when the site does not list the mod, which is normal for mods no server is running."""
-    w = {html.unescape(k): v for k, v in re.findall(r'<li>([^<:]+): <strong>([^<]*)</strong></li>', t)}
-    if guid not in t or 'Servers' not in w:
-        return {}
-    zahl = lambda n: int(re.sub(r'\D', '', w.get(n, '')) or 0)
-    s = re.findall(r'<li><a href="https://reforgermods\.com/server/\d+">(.*?)</a> <code>\d+</code> — (\d+)/(\d+) players(?: · (.*?))?</li>', t, re.S)
-    mit = re.findall(r'<li><a href="https://reforgermods\.com/mod/[0-9A-F]{16}">(.*?)</a>', t, re.S)
-    return dict(rang=zahl('Rank'), spieler=zahl('Players online'), server=zahl('Servers'), liste=[dict(name=html.unescape(n)[:120], spieler=int(a), plaetze=int(b), szenario=html.unescape(k)[:80]) for n, a, b, k in s[:5]],
-                mit=[html.unescape(x)[:80] for x in mit[:3]])
+def statistik_lesen(guid):
+    """{} when no server runs the mod right now."""
+    r = {}
+    for ab in range(0, 2000, 200):
+        x = json.loads(statistik_seite(guid, ab)) or []                   # null when there is none
+        r.update((s['id'], s) for s in x)                                 # the order may change between two pages
+        if len(x) < 200:
+            break
+    s = sorted(((int(x.get('current_players') or 0), int(x.get('player_count_limit') or 0), str(x.get('name') or '?')[:120]) for x in r.values()), key=lambda x: -x[0])
+    return dict(spieler=sum(x[0] for x in s), server=len(s), liste=[dict(name=n, spieler=a, plaetze=b) for a, b, n in s[:5]]) if s else {}
 
 
 def statistiken(guids, melde=lambda s: None):
-    """Brings statistik.json up to date, one page after the other and every mod at most once an hour: the site counts hourly itself.
+    """Brings statistik.json up to date, one mod after the other and each at most once an hour.
     Only for show: whatever goes wrong here keeps the old numbers and never stops a push."""
     try:
-        s = laden('statistik.json', {})
+        s = {g: x for g, x in laden('statistik.json', {}).items() if 'rang' not in x}      # with a rank: from another site, up to version 1.0.0
     except Kaputt:
         s = {}
     alt = (jetzt() - D.timedelta(minutes=AUFFRISCHEN)).isoformat()
     for g in [g for g in guids if s.get(g, {}).get('versucht', '') < alt]:
         try:
-            s[g] = {**statistik_lesen(statistik_seite(g), g), 'gelesen': jetzt().isoformat()}
+            s[g] = {**statistik_lesen(g), 'gelesen': jetzt().isoformat()}
+        except urllib.error.HTTPError as e:
+            if e.code == 429:                        # too many requests: the rest waits for the next time
+                break
+            s.setdefault(g, {})
         except Exception:
             s.setdefault(g, {})
         s[g]['versucht'] = jetzt().isoformat()
         sichern('statistik.json', s)
         melde(dict(s))
-        time.sleep(.4)
+        time.sleep(.6)                               # stays below the allowed 120 requests a minute
     return s
 
 

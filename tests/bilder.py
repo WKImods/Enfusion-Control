@@ -1,5 +1,5 @@
 """Pictures for README.md and LIESMICH.md: the real window with invented mods. Used by tests/vorschau.py --bilder de|en, saves to docs/bilder."""
-import ctypes, io, pathlib, random, sys, time
+import ctypes, io, json, pathlib, random, sys, time
 from ctypes import wintypes
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -31,12 +31,9 @@ def tarn(farbe):
     return p.getvalue()
 
 
-def statistik(g):
+def statistik(g, ab=0):
     i = int(g, 16) % 97
-    if i % 4 == 3:
-        return ''
-    liste = ''.join('<li><a href="https://reforgermods.com/server/%d">%s</a> <code>1</code> — %d/%d players · Conflict</li>' % (n, s, a, b) for n, (s, a, b) in enumerate(((T('Beispielserver', 'Example server') + ' 1', 96, 128), (T('Beispielserver', 'Example server') + ' 2', 41, 64))))
-    return '<li>Rank: <strong>#%d</strong></li><li>Players online: <strong>%d</strong></li><li>Servers: <strong>%d</strong></li>%s %s' % (300 + i * 11, 137 + i, 4 + i % 9, liste, g)
+    return json.dumps(None if i % 4 == 3 else [dict(id=str(n), name='%s %d' % (T('Beispielserver', 'Example server'), n + 1), current_players=a, player_count_limit=b) for n, (a, b) in enumerate(((96, 128), (41, 64), (i % 9, 32), (0, 32)))])
 
 
 def machen(f, api):

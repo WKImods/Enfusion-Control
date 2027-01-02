@@ -33,7 +33,7 @@ Nach jedem Start ist der Wächter aus und zeigt nur an. Ein zweiter Doppelklick 
 | Noch nicht gepusht | Dein Projekt ist anders als die letzte gepushte Version. Verglichen wird Datei für Datei. Bei „geschätzt“ liegt die Live-Version hier nicht, dann zählt das Dateidatum. |
 | Live und aktuell | Version und Datum, seit wann sie live ist. |
 
-Ein Klick auf eine Mod zeigt Bild, Downloads, Bewertung, Größe, Tags, alle Pushes, die geänderten Dateien und den Link zur Workshop-Seite. Hältst du die Maus auf eine Mod, erscheint das Wichtigste davon kurz daneben. Spieler und Server kommen von reforgermods.com, dort stehen nur Mods, die gerade auf Servern laufen.
+Ein Klick auf eine Mod zeigt Bild, Downloads, Bewertung, Größe, Tags, alle Pushes, die geänderten Dateien und den Link zur Workshop-Seite. Hältst du die Maus auf eine Mod, erscheint das Wichtigste davon kurz daneben. Spieler und Server kommen von [MoDiscover](https://modiscover.eu), einer unabhängigen Seite, höchstens einmal pro Stunde und Mod. Gesendet wird dabei nur die Kennung der Mod. Gezählt werden Server, die gerade laufen.
 
 ![Details einer Mod](docs/bilder/details_de.png)
 

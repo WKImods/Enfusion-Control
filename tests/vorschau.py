@@ -38,7 +38,7 @@ class Bilder(http.server.BaseHTTPRequestHandler):
     def do_GET(self): self.send_response(200); self.send_header('Content-Type', 'image/jpeg'); self.end_headers(); self.wfile.write(farbe({'a': '#5b7a3a', 'b': '#8a6d3b', 'c': '#3d5f73'}.get(self.path[1:2], '#555')))
     def log_message(self, *a): pass
 cdn = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Bilder); threading.Thread(target=cdn.serve_forever, daemon=True).start(); K.BILDER = 'http://127.0.0.1:%d/' % cdn.server_port
-K.statistik_seite = lambda g: '<li>Rank: <strong>#%d</strong></li><li>Players online: <strong>%d</strong></li><li>Servers: <strong>%d</strong></li><a href="https://reforgermods.com/server/1">%s</a>' % (900, 40, 7, g) if int(g, 16) % 3 == 0 else ''
+K.statistik_seite = lambda g, ab=0: json.dumps([dict(id=str(i), name='Testserver %s' % g, current_players=40 - i, player_count_limit=64) for i in range(7)] if int(g, 16) % 3 == 0 else None)
 # the publish window: a process that does nothing stands for the Workbench
 publish = []
 def fenster_start(args): publish.append((args, subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], creationflags=0x08000000))); return publish[-1][1]

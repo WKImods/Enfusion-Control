@@ -37,7 +37,7 @@ After a push, the Workshop needs time to process it. Sometimes an upload never c
 
 A push counts as **lost** when it is more than 3 hours old and at least 3 later uploads of other authors are live already. When nobody's uploads come through, the tool waits instead.
 
-A click on a mod opens its details: numbers from the Workshop, players and servers from [reforgermods.com](https://reforgermods.com), all pushes and the files that changed.
+A click on a mod opens its details: numbers from the Workshop, players and servers from [MoDiscover](https://modiscover.eu), all pushes and the files that changed.
 
 ![Details of a mod](docs/bilder/details_en.png)
 
@@ -73,7 +73,8 @@ In color while the watcher is on, gray while it is off. The menu switches the wa
 ![Menu of the symbol](docs/bilder/symbol_en.png)
 
 ## What it does on your computer and online
-- It reads public Workshop pages and public pages of reforgermods.com. It needs no password and never asks for one.
+- It reads public Workshop pages. It needs no password and never asks for one.
+- It asks the public interface of [MoDiscover](https://modiscover.eu) for players and servers, at most once an hour for each mod. Only the id of the mod is sent. MoDiscover is an independent site and has nothing to do with this tool.
 - Uploads are always done by the Arma Reforger Tools on your computer, with their [startup parameters](https://community.bistudio.com/wiki/Arma_Reforger:Startup_Parameters) and the account you are signed in with there. All of them are described in the wiki except `-publishAddonCacheDir`.
 - It reads the logs of the Workbench to see your uploads and which account is signed in.
 - It reads your mod projects and never changes them. To compare versions it reads the `data.pak` of your own mods, never one of the game or of other authors.

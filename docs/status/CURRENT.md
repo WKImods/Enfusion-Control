@@ -1,7 +1,7 @@
 # Enfusion Control: Stand
 
 ## Nächste Schritte (Vorgaben des Nutzers, 02.01.2027)
-1. Erledigt: Software als `App\Enfusion Control.exe`, Verknüpfung auf dem Desktop, Sprachknopf, Sortierung, Infofeld, Zahlen von reforgermods.com, Push-Formular mit allen Publish-Feldern, Symbol neben der Uhr, öffentliches GitHub-Repo mit Bildern (`tests/vorschau.py --bilder de|en`).
+1. Erledigt: Software als `App\Enfusion Control.exe`, Verknüpfung auf dem Desktop, Sprachknopf, Sortierung, Infofeld, Zahlen von modiscover.eu, Push-Formular mit allen Publish-Feldern, Symbol neben der Uhr, öffentliches GitHub-Repo mit Bildern (`tests/vorschau.py --bilder de|en`).
 2. Erledigt: Public-Version 1.0.0 als Release mit fertiger `.exe`. Man trägt den eigenen Workshop-Namen ein, das Programm prüft das Konto (siehe „Konto“), findet die Ordner selbst und bietet dieselben Möglichkeiten.
 3. Offen, Entscheidung des Nutzers: Lizenz fürs Repo, Name ohne „Enfusion“ vorne (eingetragene Marke).
 
@@ -51,6 +51,7 @@ Deutsch ist die Quelle. `kern.py`, `app.py` und `formular.py` liefern deutsche S
 - `Workshop_Waechter` (alte Fassung) bleibt unverändert stehen. Beide teilen sich die Sperre `WorkshopWaechter`.
 
 ## Erkenntnisse
+- Spieler und Server kommen seit 1.0.1 von modiscover.eu: Die Nutzungsbedingungen erlauben automatische Abrufe ausdrücklich, offene Schnittstelle ohne Anmeldung (120 Abrufe je Minute), Impressum vorhanden. Vorher reforgermods.com: Schnittstelle laut robots.txt für Programme gesperrt, Zahlen mussten aus der Webseite gelesen werden.
 - Dateien aus einer heruntergeladenen Zip tragen eine Markierung, und .NET lädt markierte Bibliotheken nicht: Die `.exe` startete dann gar nicht. Dagegen liegt `Enfusion Control.exe.config` mit `loadFromRemoteSources` daneben.
 - `-publishAddon` nimmt nur Version, Änderungstext, Vorschaubild und Galerie. Name, Texte, Tags, Lizenz und Sichtbarkeit holt sich der Befehl von der Workshop-Seite, ein geändertes `manifest.json` im Cache wirkt nicht. Deshalb füllt `formular.py` das Publish-Fenster über die Windows-Bedienhilfen (UI Automation) aus.
 - Das Publish-Fenster blockiert den Prozess, der es geöffnet hat: Solange es offen ist, beantwortet die Workbench ihm keine weitere Frage. Der Menüpunkt wird deshalb in einem eigenen Hilfsprozess gedrückt (`--publish-fenster`).

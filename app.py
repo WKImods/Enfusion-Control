@@ -5,7 +5,7 @@ from pathlib import Path
 import kern as K
 import leiste as L
 
-NAME, VERSION = 'Enfusion Control', '1.0.0'
+NAME, VERSION = 'Enfusion Control', '1.0.1'
 SPERRE = os.environ.get('ENFUSION_CONTROL_SPERRE') or 'WorkshopWaechter'      # same lock as the old version: only one of the two can run. Another one only to try out a build
 RUNDE = 300                         # seconds between two rounds
 FRAGE = dict(de='Gerade läuft ein Push. Beim Schließen wird er abgebrochen.\n\nTrotzdem schließen?', en='A push is running. Closing the window aborts it.\n\nClose anyway?')
@@ -350,7 +350,7 @@ class Api:
 
     def statistik(self, guid):
         if re.fullmatch('[0-9A-F]{16}', guid):
-            webbrowser.open('%s/%s' % (K.STATISTIK, guid))
+            webbrowser.open('%s/mod/%s' % (K.STATISTIK, guid))
 
     def ordner(self, guid, version):
         for u in reversed(K.uploads()):
