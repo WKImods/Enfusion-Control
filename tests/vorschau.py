@@ -3,6 +3,7 @@
 python tests/vorschau.py            look at it and press everything, even the switch is harmless here
 python tests/vorschau.py --schliessen  closes the window in the middle of a push, with the real question
 python tests/vorschau.py --bilder de|en  pictures for the two guides, see tests/bilder.py
+python tests/vorschau.py --start    first start of somebody new: name, account, proof
 python tests/vorschau.py --pruefen  clicks through it by itself, checks the results and saves pictures to build/bilder
 """
 import ctypes, datetime as D, json, os, pathlib, subprocess, sys, tempfile, time, urllib.error
@@ -21,7 +22,8 @@ GUID = lambda i: '%016X' % (0xA000000000000000 + i)
 K.ALTE_FASSUNG = TMP / 'alt'
 K.ADDONS, K.LOGS, K.PUBLISH, K.CACHE, K.INSTALLIERT = (TMP / n for n in ('addons', 'logs', 'publish', 'cache', 'installiert'))
 for o in (K.LOGS, K.INSTALLIERT): o.mkdir()
-K.WB = pathlib.Path('Z:/gibt/es/nicht.exe')
+K.WB = K.SPIEL = pathlib.Path('Z:/gibt/es/nicht.exe')
+K.AUTOR.update(id='c0c0', name='WallBangZ', vorrang='ghillie')
 K.TAKT, K.NACHLAUF = .2, .05
 K.start = lambda args: subprocess.Popen('"%s" "%s" %s' % (sys.executable, HIER / 'falsche_workbench.py', args), creationflags=0x08000000)
 K.workbench_offen = lambda: False
@@ -58,7 +60,8 @@ MODS = [('Wookie Modular Ghillie', [('1.4.2', 29)], [('1.4.2', 31, 1, ''), ('1.4
 LOKAL, FREMD, NOTIZ, KURZ, LANG = ('Wookie Silencer', 'Wookie_Billboard'), ('Nasty SKS', 'BooNasty'), '- Erfundener Änderungstext\n- <b>kein HTML</b>', 'Erfundener Kurztext zu %s.', 'Erfundene Beschreibung\nmit zwei Zeilen'
 if '--bilder' in sys.argv:
     import bilder as B
-    MODS, LOKAL, FREMD, NOTIZ, KURZ, LANG, farbe, K.statistik_seite, K.AUTOR['name'] = B.MODS, B.LOKAL, B.FREMD, B.NOTIZ, B.KURZ, B.LANG, B.tarn, B.statistik, B.AUTOR
+    MODS, LOKAL, FREMD, NOTIZ, KURZ, LANG, farbe, K.statistik_seite = B.MODS, B.LOKAL, B.FREMD, B.NOTIZ, B.KURZ, B.LANG, B.tarn, B.statistik
+    K.AUTOR.update(name=B.AUTOR, vorrang='')
 shop, hist = {}, {}
 inhalt = lambda i: b'Inhalt %d' % i
 
@@ -104,7 +107,9 @@ def seite(pfad=''):
 
 
 K.seite = seite
-K.sichern('uploads.json', hist)
+K.sichern('uploads.json', {} if '--start' in sys.argv else hist)
+K.sichern('einstellungen.json', dict(sprache='de'))
+if '--start' not in sys.argv: K.sichern('autor.json', K.AUTOR)
 K.sichern('mods.json', [])
 
 
@@ -204,7 +209,7 @@ def pruefen(f, api):
         from System import Action
         s = api._symbol; gui = lambda was: f.native.Invoke(Action(was)); klick = lambda p: gui(lambda: s.punkte[p].PerformClick()); lies = lambda p: (gui(lambda: s.zeigen(True)), s.punkte[p])[1]
         def sym(name, a, b=True): assert a == b, (name, a, b); ok[0] += 1; print('ok  ', name)
-        sym('symbol is there and says the watcher is off', (s.icon.Visible, 'Wächter ist aus' in s.icon.Text, lies('schalten').Text), (True, True, 'Wächter einschalten')); K.seite = lambda p='': 1 / 0
+        sym('symbol is there and says the watcher is off', (lies('schalten').Text, s.icon.Visible, 'Wächter ist aus' in s.icon.Text), ('Wächter einschalten', True, True)); K.seite = lambda p='': 1 / 0
         klick('schalten'); sym('switched on from there', api._w.an and lies('schalten').Text == 'Wächter ausschalten'); klick('schalten'); sym('and off', not api._w.an)
         klick('minimiert'); sym('start minimized is stored', (K.laden('einstellungen.json', {})['start'], lies('minimiert').Checked, s.punkte['normal'].Checked), ('minimiert', True, False))
         sym('start with Windows is off at first', lies('windows').Checked, False); klick('windows'); sym('on by a click', lies('windows').Checked and L.autostart()); klick('windows'); sym('off by the next', L.autostart(), False)
@@ -218,6 +223,41 @@ def pruefen(f, api):
     for x in (L.LAUF, L.FREIGABE, r'Software\EnfusionControlVorschau'):
         try: winreg.DeleteKey(winreg.HKEY_CURRENT_USER, x)
         except OSError: pass
+    f.destroy()
+
+
+def neuling(f, api):
+    """First start: nothing is known, two accounts share the name, and nothing is pushed before the Workbench has named the account."""
+    ok, js = [0], f.evaluate_js
+    def warte(name, ausdruck, sek=15):
+        t = time.time()
+        while time.time() - t < sek:
+            if js('!!(%s)' % ausdruck): ok[0] += 1; print('ok  ', name); return
+            time.sleep(.15)
+        raise AssertionError('%s | %s | %s' % (name, ausdruck, js('document.body.innerText')[:1500]))
+    da = lambda i: "!document.getElementById('%s').hidden" % i; text = lambda i: "document.getElementById('%s').textContent" % i
+    suche = lambda t: js("document.getElementById('start-name').value='%s';document.getElementById('start-suchen').click()" % t)
+    def log(n, wer): o = K.LOGS / ('logs_2027-01-01_0%d-00-00' % n); o.mkdir(); (o / 'console.log').write_text('10:00:00.000 NETWORK : ### Updating player: PlayerId=1, Name=x, rplIdentity=0xFFFFFFFE, IdentityId=' + wer)
+    echt, falsch = '11111111-2222-3333-4444-555555555555', '99999999-2222-3333-4444-555555555555'
+    try:
+        for x in shop.values(): x['author'] = {**x['author'], 'id': {'c0c0': echt, 'faelschung': falsch}.get(x['author']['id'], x['author']['id'])}
+        warte('the first page asks for the name', da('start') + "&&document.getElementById('lage').hidden&&document.getElementById('bereiche').hidden&&document.getElementById('waechter').hidden&&document.getElementById('start-zurueck').hidden"); time.sleep(.4); bild('20_start')
+        suche('Niemand Da'); warte('unknown name is explained', da('start-fehler') + '&&' + text('start-fehler') + ".includes('keine Mod von „Niemand Da“')")
+        suche('wallbangz'); warte('both accounts with the name are offered, told apart by their mods', "document.querySelectorAll('.treffer').length==2&&document.querySelector('.treffer').textContent.includes('11 Mods: ')&&document.getElementById('start-fehler').hidden"); time.sleep(.3); bild('21_treffer')
+        js("document.querySelector('.treffer .knopf').click()"); warte('the overview shows the mods of this account', da('lage') + "&&document.getElementById('start').hidden&&document.querySelectorAll('#lage .mod').length>=11&&!document.getElementById('lage').textContent.includes('falschen')", 30)
+        warte('not proven yet: says so and what to do, switch is locked', da('konto') + '&&' + text('konto') + ".includes('Es ist noch nicht bestätigt, dass WallBangZ dein Konto ist')&&document.getElementById('an').disabled"); time.sleep(.3); bild('22_unbestaetigt')
+        api.schalten(True); assert not api._w.an, 'the symbol next to the clock must not switch it on either'; ok[0] += 1
+        js("document.querySelector('#lage .mod .name').click();[...document.querySelectorAll('.mehr .knopf')].find(b=>/pushen|ändern/.test(b.textContent)).click()"); warte('no push window without a proof', da('push-hindernis') + '&&' + text('push-hindernis') + ".includes('noch nicht bestätigt')&&document.getElementById('push-ok').hidden"); js("document.querySelector('#push [value=zu]').click()")
+        log(1, falsch); js("document.getElementById('konto-pruefen').click()"); warte('another account in the Workbench is named', text('konto') + ".includes('ein anderes Konto angemeldet, nicht WallBangZ')")
+        f.resize(940, 640); js("document.getElementById('sprache').click()"); warte('the same in English', text('konto') + ".startsWith('\\n  Another account is signed in to the Workbench, not WallBangZ.')&&!/[äöü]/.test(" + text('konto') + ")&&document.documentElement.scrollWidth<=innerWidth"); time.sleep(.3); bild('23_klein_en')
+        log(2, echt); js("document.getElementById('konto-pruefen').click()"); warte('proven by the Workbench', "document.getElementById('konto').hidden&&!document.getElementById('an').disabled&&" + text('log') + ".includes('Account confirmed: WallBangZ')")
+        assert K.laden('autor.json', {})['belegt']; js("document.getElementById('an').click()"); warte('now it can be switched on', text('an-titel') + "=='Watcher is on'")
+        js("document.querySelector('[data-sicht=mods]').click()"); warte('no ghillie order for others', "document.querySelectorAll('#mods-da .eintrag').length>=11&&![...document.querySelectorAll('[data-sortierung] option')].some(o=>o.value=='ghillie')&&S.sortierung[0]=='name'")
+        js("document.querySelector('#mods [data-start]').click()"); warte('other name: back is possible', da('start') + '&&' + da('start-zurueck')); suche(GUID(61)); warte('a GUID finds its account', "document.querySelectorAll('.treffer').length==1")
+        js("document.querySelector('.treffer .knopf').click()"); warte('changing the author switches off and locks again', "!!document.querySelector('#lage .mod')&&!document.getElementById('lage').textContent.includes('Simple_Ricehat')&&document.getElementById('an').disabled&&" + text('an-titel') + "=='Watcher is off'", 30)
+        assert not publish and not K.eigene; print(ok[0], 'first start checks ok')
+    except Exception as e:
+        import traceback; traceback.print_exc(); print('FEHLER', repr(e)); bild('fehler_start')
     f.destroy()
 
 
@@ -244,6 +284,9 @@ if __name__ == '__main__':
     if '--schliessen' in sys.argv:
         A.NAME, A.SPERRE = 'Enfusion Control (Schließen)', 'EnfusionControlSchliessen'; os.environ['ENFUSION_TEST_LAGE'] = 'tot'
         A.main(schliessen, focus=False); print('ok   window is closed')
+    elif '--start' in sys.argv:
+        A.NAME, A.SPERRE = 'Enfusion Control (Neuling)', 'EnfusionControlNeuling'
+        A.main(neuling, focus=False)
     elif '--bilder' in sys.argv:
         A.NAME = A.SPERRE = 'EnfusionControlBilder_' + B.SPRACHE; os.environ['ENFUSION_TEST_PAUSE'] = '4'
         A.main(B.machen, focus=False, x=-4000, y=0)

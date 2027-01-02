@@ -10,6 +10,20 @@ Anleitung auf Deutsch: [LIESMICH.md](LIESMICH.md)
 
 *All pictures show made-up mods and numbers.*
 
+## Download and first start
+1. Download the zip from the [latest release](https://github.com/WKImods/Enfusion-Control/releases/latest) and unpack it into a folder of your own, for example in Documents. Not into `Program Files`, the program keeps its data next to itself.
+2. Start `Enfusion Control.exe`. It is not signed, so Windows may say "Windows protected your PC". If you trust the download, choose **More info** and **Run anyway**.
+3. Enter your Workshop name, or the link to one of your mods, and choose your account.
+4. If a yellow line says that your account is not confirmed yet: open the Workbench with your account, open any world, press Play once and then **Check again** in Enfusion Control.
+
+You need Windows 11, Arma Reforger and the [Arma Reforger Tools](https://store.steampowered.com/app/1874910/) from Steam. The folders are found by themselves.
+
+![First start: choose your account](docs/bilder/start_en.png)
+
+**Why the confirmation?** A name can be copied. When you play a world in the Workbench, it writes the id of the signed-in account into its log on your computer. Enfusion Control compares this id with the author of the mods. Without a match it only shows the mods and never pushes. A push from this computer that is live already counts as well.
+
+**Update:** close the program and unpack the new version over the old one. Your data in the folder `daten` stays.
+
 ## Why
 After a push, the Workshop needs time to process it. Sometimes an upload never comes out of this queue: the Workbench said it was successful, but the version never goes live. Without this tool you have to look at the page again and again and push once more by hand.
 
@@ -49,7 +63,7 @@ The Workbench accepts the first version of a mod, and changes to texts, tags, ca
 ![Form for the first version](docs/bilder/erste_version_en.png)
 
 ## Your mods
-New mods of the author appear in the list by themselves. For each one you choose whether it is watched and whether lost pushes are repeated.
+New mods of yours appear in the list by themselves. For each one you choose whether it is watched and whether lost pushes are repeated. **Other name** switches to another account; the lists of the one before are kept in `daten\frueher`.
 
 ![List of mods](docs/bilder/mods_en.png)
 
@@ -60,17 +74,19 @@ In color while the watcher is on, gray while it is off. The menu switches the wa
 
 ## What it does on your computer and online
 - It reads public Workshop pages and public pages of reforgermods.com. It needs no password and never asks for one.
-- Uploads are always done by the Arma Reforger Tools on your computer, with their [documented parameters](https://community.bistudio.com/wiki/Arma_Reforger:Startup_Parameters) and the account you are signed in with there.
-- It reads your mod projects and never changes them.
-- Its own data stays in `App\daten` on your computer.
+- Uploads are always done by the Arma Reforger Tools on your computer, with their [startup parameters](https://community.bistudio.com/wiki/Arma_Reforger:Startup_Parameters) and the account you are signed in with there. All of them are described in the wiki except `-publishAddonCacheDir`.
+- It reads the logs of the Workbench to see your uploads and which account is signed in.
+- It reads your mod projects and never changes them. To compare versions it reads the `data.pak` of your own mods, never one of the game or of other authors.
+- Its own data stays in the folder `daten` next to the program.
 
 ## Limits
-- **Made for one author so far.** The Workshop account (`AUTOR`) and the folders of the game and the Tools are fixed at the top of `kern.py`. A version in which you enter your own name is planned.
-- Windows 11 only. The window is in German and English, the log file in German.
+- One Workshop account at a time.
+- Tested on Windows 11 only. The window is in German and English, the log file in German.
+- First public version: so far it has run for real on one computer and with one account only.
 - The Arma Reforger Tools may only be used for non-commercial mods, so the same goes for what you push with this program.
 
 ## Build it yourself
-You need Windows 11, Python 3.12 and the [Arma Reforger Tools](https://store.steampowered.com/app/1874910/). First change `AUTOR`, `WB` and `SPIEL` at the top of `kern.py`.
+You need Windows 11 and Python 3.12.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -78,7 +94,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python bauen.py
 ```
 
-The program ends up in `App\Enfusion Control.exe`.
+The program ends up in `App\Enfusion Control.exe`. `bauen.py --paket` makes the zip of the release instead.
 
 ## Files
 | File | Job |
@@ -96,10 +112,11 @@ The program ends up in `App\Enfusion Control.exe`.
 .venv\Scripts\python tests\test_kern.py
 .venv\Scripts\python tests\test_upload.py
 .venv\Scripts\python tests\test_sprache.py
+.venv\Scripts\python tests\vorschau.py --start
 .venv\Scripts\python tests\vorschau.py --pruefen
 .venv\Scripts\python tests\vorschau.py --schliessen
 ```
-`tests\vorschau.py` without an option opens the window with made-up mods to try out. `--bilder de` and `--bilder en` take the pictures of this page again.
+`tests\paket.py <zip> <empty folder>` starts the finished zip like a fresh download. `tests\vorschau.py` without an option opens the window with made-up mods to try out. `--bilder de` and `--bilder en` take the pictures of this page again.
 
 ## License
-No license has been chosen yet, so all rights stay with the author. You may read the code. Please ask before you reuse it.
+No license has been chosen yet, so all rights stay with the author. You may read the code and use the released program. Please ask before you reuse the code. The licenses of the libraries inside the program are in `THIRD_PARTY_LICENSES.txt` in the zip.

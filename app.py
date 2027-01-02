@@ -5,8 +5,8 @@ from pathlib import Path
 import kern as K
 import leiste as L
 
-NAME = 'Enfusion Control'
-SPERRE = 'WorkshopWaechter'         # same lock as the old version: only one of the two can run
+NAME, VERSION = 'Enfusion Control', '1.0.0'
+SPERRE = os.environ.get('ENFUSION_CONTROL_SPERRE') or 'WorkshopWaechter'      # same lock as the old version: only one of the two can run. Another one only to try out a build
 RUNDE = 300                         # seconds between two rounds
 FRAGE = dict(de='Gerade läuft ein Push. Beim Schließen wird er abgebrochen.\n\nTrotzdem schließen?', en='A push is running. Closing the window aborts it.\n\nClose anyway?')
 ALTE = dict(de='Der alte Workshop-Wächter läuft noch. Schließ sein Fenster, dann startet %s.\n\nSo laden nie zwei Programme dieselbe Mod hoch.', en='The old Workshop-Wächter is still running. Close its window, then %s can start.\n\nThis way two programs never upload the same mod.')
@@ -41,7 +41,7 @@ def einstellungen():
 
 def gewaehlt():
     s = einstellungen().get('sprache')
-    return s if s in FRAGE else 'de'
+    return s if s in FRAGE else 'de' if k32.GetUserDefaultUILanguage() & 0x3FF == 7 else 'en'      # like Windows until somebody chooses
 
 
 def iso(t):
@@ -73,7 +73,8 @@ class Api:
         self._seq, self._zeilen, self._log, self._tempo = 1, [], [], None
         self._sprache, self._statistik = gewaehlt(), {}
         s = einstellungen().get('sortierung')
-        self._sortierung = s if isinstance(s, list) and len(s) == 2 and s[0] in SORTIERUNG else ['ghillie', False]
+        self._wahl = s if isinstance(s, list) and len(s) == 2 and s[0] in SORTIERUNG else ['ghillie', False]
+        self._konto, self._treffer, self._wechsel = '', [], None
         self._taetig, self._laedt, self._geprueft, self._fehler, self._nie = '', False, None, '', 0
         self._fenster = self._push = self._formular = None
 
@@ -122,6 +123,15 @@ class Api:
         self._neu(zeilen=[self._zeile(s) for s in zeilen], tempo=self._w.tempo_daten(), geprueft=D.datetime.now().strftime('%H:%M'), fehler='', nie=sum(x['art'] == 'nie' and x['guid'] not in {s['guid'] for s in zeilen} for x in self._lokale()))
 
     def _runde(self):
+        if self._wechsel and self._formular:         # a publish window was opened in the meantime, its end starts the next round
+            return
+        if self._wechsel:                            # only ever between two rounds, so no round mixes two authors
+            K.autor_setzen(self._wechsel['id'], self._wechsel['name'])
+            self._w.art.clear()
+            self._neu(wechsel=None, zeilen=[], tempo=None, statistik={}, geprueft=None, konto='', fehler='', nie=0)
+            self._melde('Autor ist jetzt %s' % K.AUTOR['name'])
+        if not K.AUTOR['id']:
+            return
         self._neu(taetig='Lese den Workshop')
         try:
             z = self._w.runde()
@@ -131,6 +141,7 @@ class Api:
         except Exception as e:                       # old rows stay on screen, but marked as old, and nothing is pushed
             self._neu(fehler='Der Workshop ist gerade nicht lesbar (%s). Nächster Versuch in %d Minuten.' % (str(e)[:80], RUNDE // 60))
             raise
+        self._neu(konto=K.konto_grund())
         self._zeigen(z)
         if self._w.an:
             self._neu(laedt=True)
@@ -185,7 +196,8 @@ class Api:
         with self._schloss:
             if seq == self._seq:
                 return None
-            return dict(seq=self._seq, an=self._w.an, taetig=self._taetig, laedt=self._laedt, geprueft=self._geprueft, tempo=self._tempo, zeilen=self._zeilen, log=self._log, fehler=self._fehler, nie=self._nie, autor=K.AUTOR['name'], sprache=self._sprache, sortierung=self._sortierung, statistik=self._statistik, formular=self._formular)
+            return dict(seq=self._seq, an=self._w.an, taetig=self._taetig, laedt=self._laedt, geprueft=self._geprueft, tempo=self._tempo, zeilen=self._zeilen, log=self._log, fehler=self._fehler, nie=self._nie, autor=(self._wechsel or K.AUTOR)['name'], konto=self._konto, vorrang=bool(K.AUTOR['vorrang']), nummer=VERSION, sprache=self._sprache,
+                        sortierung=self._wahl if self._wahl[0] != 'ghillie' or K.AUTOR['vorrang'] else ['name', False], statistik=self._statistik, formular=self._formular)
 
     def sprache(self, wahl):
         if wahl in ('de', 'en'):
@@ -195,9 +207,33 @@ class Api:
     def sortieren(self, feld, absteigend):
         if feld in SORTIERUNG:
             merken(sortierung=[feld, bool(absteigend)])
-            self._neu(sortierung=[feld, bool(absteigend)])
+            self._neu(wahl=[feld, bool(absteigend)])
+
+    def autor_suchen(self, text):
+        """Accounts for the first page: dict(treffer), or dict(fehler) when there is nothing to choose from."""
+        text = str(text or '').strip()
+        if not text:
+            return dict(fehler='')
+        try:
+            self._treffer = K.autor_suchen(text)
+        except Exception as e:
+            return dict(fehler='Der Workshop antwortet gerade nicht (%s).' % str(e)[:60])
+        return dict(treffer=self._treffer) if self._treffer else dict(fehler='Im Workshop gibt es keine Mod von „%s“. Achte auf die genaue Schreibweise oder nimm den Link zu einer deiner Mods.' % text[:60])
+
+    def autor_waehlen(self, id):
+        x = next((t for t in self._treffer if t['id'] == id), None)
+        if not x:
+            return dict(fehler='Bitte such noch einmal.')
+        if K.eigene or self._formular:
+            return dict(fehler='Gerade läuft ein Push. Versuch es danach noch einmal.')
+        self._w.an = False
+        self._neu(wechsel=x)
+        self._jobs.put('runde')
+        return dict(fehler='')
 
     def schalten(self, an):
+        if an and not self._w.an and (self._wechsel or K.konto_grund()):
+            return self._melde('Der Wächter geht erst an, wenn dein Konto bestätigt ist')
         if bool(an) != self._w.an:
             self._w.an = bool(an)
             self._melde('Wächter eingeschaltet' if an else 'Wächter ausgeschaltet' if K.eigene else 'Wächter ausgeschaltet, nur noch Anzeige')
@@ -224,7 +260,7 @@ class Api:
     def mods(self):
         k, lokal = K.laden('karten.json', {}), {g: o.name for o, g, _ in K.projekte()}
         seit = lambda x: next((iso(K.zeit(v['live'])) for v in x.get('versionen') or [] if v['version'] == x['version']), None)
-        da = [dict(guid=x['guid'], name=x['name'], info=k.get(x['guid'], {}).get('info'), gelesen=k.get(x['guid'], {}).get('gelesen'), seit=seit(k.get(x['guid'], {})), version=k.get(x['guid'], {}).get('version', ''), ordner=lokal.get(x['guid'], ''), nachschub=bool(x.get('nachschub')), aus=bool(x.get('aus')), ghillie=bool(k.get(x['guid'], {}).get('ghillie')) or 'ghillie' in x['name'].lower())
+        da = [dict(guid=x['guid'], name=x['name'], info=k.get(x['guid'], {}).get('info'), gelesen=k.get(x['guid'], {}).get('gelesen'), seit=seit(k.get(x['guid'], {})), version=k.get(x['guid'], {}).get('version', ''), ordner=lokal.get(x['guid'], ''), nachschub=bool(x.get('nachschub')), aus=bool(x.get('aus')), ghillie=bool(k.get(x['guid'], {}).get('ghillie')) or K.vorn(x['name']))
               for x in K.laden('mods.json', []) if k.get(x['guid'], {}).get('mein') or not k.get(x['guid'], {}).get('version')]
         kennt = {x['guid'] for x in da}
         return dict(da=sorted(da, key=lambda x: (not x['ghillie'], x['name'].lower())), lokal=[x for x in self._lokale() if x['guid'] not in kennt])
@@ -339,6 +375,10 @@ def main(nach_start=None, **fenster):
     if ctypes.get_last_error() == 183:
         return schon_offen()
     K.uebernehmen()
+    try:
+        K.autor_laden()
+    except K.Kaputt as e:                            # the first page asks for the name again
+        K.protokoll(str(e))
     api, symbol, ende = Api(), [], []
     beginn = einstellungen().get('start')
     f = api._fenster = webview.create_window(NAME, str(WEB / 'index.html'), js_api=api, width=1220, height=800, min_size=(940, 600), background_color='#14170F',

@@ -34,6 +34,22 @@ nav button[aria-current] { color: var(--text); border-bottom-color: var(--marke)
 .klein-schalter[aria-checked=true] { background: #93c46a33; box-shadow: inset 0 0 0 1.5px var(--ruhig); }
 .klein-schalter[aria-checked=true] i { transform: translateX(18px); background: var(--ruhig); }
 
+.hinweis { display: flex; align-items: center; gap: 12px; padding: 12px 28px; background: #3a2f14; flex: none; }
+.hinweis p { flex: 1; max-width: 100ch; }
+.hinweis span { color: #d9cfae; }
+.hinweis .knopf { background: #55471f; }
+#start .kopf { padding-right: 0; }
+#start-form { display: flex; gap: 10px; max-width: 720px; }
+#start-form input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 6px; border: 1px solid #6b7259; background: var(--grund); user-select: text; }
+#start-fehler { margin-top: 14px; max-width: 70ch; }
+#start-treffer { margin-top: 22px; display: grid; gap: 6px; max-width: 900px; }
+.treffer { display: flex; align-items: center; gap: 20px; padding: 14px 16px; border-radius: 8px; background: var(--flaeche); }
+.treffer > div { flex: 1; min-width: 0; }
+.treffer p { color: var(--leise); }
+.treffer .ich { margin-left: 10px; color: var(--ruhig); font-size: 13px; }
+#an:disabled { opacity: .45; cursor: default; }
+#mods .kopf .knopf { position: absolute; right: 0; top: 2px; }
+
 main { flex: 1; overflow-y: auto; padding: 30px 28px 40px; }
 footer { flex: none; padding: 5px 28px 6px; background: var(--flaeche); color: var(--leise); font-size: 12.5px; }
 .kopf { position: relative; padding-right: 150px; margin-bottom: 26px; }

@@ -4,7 +4,7 @@ No window code in here. Grown out of Workshop_Waechter/waechter.py, its made-up 
 
 python kern.py --liste          overview as text, uploads nothing
 """
-import _winapi, ctypes, datetime as D, hashlib, html, itertools, json, os, re, shutil, statistics, struct, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
+import _winapi, ctypes, datetime as D, hashlib, html, itertools, json, os, re, shutil, statistics, struct, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, winreg, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import formular
@@ -12,17 +12,52 @@ import formular
 ORDNER = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).parent.resolve()
 DATEN = Path(os.environ.get('ENFUSION_CONTROL_DATEN') or ORDNER / 'daten')
 ALTE_FASSUNG = Path.home() / 'Documents/CLAUDE_Projects/Workshop_Waechter'
-DOCS = Path.home() / 'Documents/My Games'
+
+
+def dokumente():
+    """Documents as Windows knows it: it may lie in OneDrive or on another drive."""
+    p = ctypes.create_unicode_buffer(260)
+    return Path(p.value) if not ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, p) and p.value else Path.home() / 'Documents'
+
+
+def steam(app, datei=''):
+    """File in the folder of a Steam app, in whatever library it lies. None when it is not installed."""
+    wurzeln = []
+    for h, k, n in ((winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam', 'SteamPath'), (winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\WOW6432Node\Valve\Steam', 'InstallPath')):
+        try:
+            with winreg.OpenKey(h, k) as x:
+                wurzeln.append(Path(winreg.QueryValueEx(x, n)[0]))
+        except OSError:
+            continue
+    for w in list(wurzeln):
+        try:
+            wurzeln += [Path(x.replace('\\\\', '\\')) for x in re.findall(r'"path"\s+"([^"]+)"', (w / 'steamapps/libraryfolders.vdf').read_text(encoding='utf-8', errors='replace'))]
+        except OSError:
+            continue
+    for w in wurzeln:
+        try:
+            o = w / 'steamapps/common' / re.search(r'"installdir"\s+"([^"]+)"', (w / ('steamapps/appmanifest_%d.acf' % app)).read_text(encoding='utf-8', errors='replace'))[1] / datei
+        except (OSError, TypeError):
+            continue
+        if o.exists():
+            return o
+    return None
+
+
+DOCS = dokumente() / 'My Games'
 ADDONS, LOGS, PUBLISH = DOCS / 'ArmaReforgerWorkbench/addons', DOCS / 'ArmaReforgerWorkbench/logs', DOCS / 'ArmaReforger/publish'
 INSTALLIERT = DOCS / 'ArmaReforger/addons'
 CACHE = Path(os.environ['LOCALAPPDATA']) / 'Temp/Arma Reforger Workbench/Publishing'
-WB = Path('D:/SteamLibrary/steamapps/common/Arma Reforger Tools/Workbench/ArmaReforgerWorkbenchSteamDiag.exe')
-SPIEL = Path('D:/SteamLibrary/steamapps/common/Arma Reforger')
+TOOLS_APP, SPIEL_APP = 1874910, 1874880       # numbers of the Tools and the game on Steam
+WB, SPIEL = steam(TOOLS_APP, 'Workbench/ArmaReforgerWorkbenchSteamDiag.exe'), steam(SPIEL_APP)
 SEITE = 'https://reforger.armaplatform.com/workshop'
 STATISTIK = 'https://reforgermods.com/mod'
 BILDER = 'https://ar-gcp-cdn.bistudio.com/'      # pictures are only ever loaded from there
 BASIS = '58D0FB3206B6F859'          # base game, always there
-AUTOR = dict(id='c388a0b0-1a6d-4dc9-b4c9-f6f1064020a5', name='WallBangZ')      # the id decides, a name can be copied
+# whose mods these are, chosen in the window and kept in autor.json. The id decides, a name can be copied. belegt: this computer has proven to be that account.
+# vorrang: mods with this word stand first, and only they are repeated without being asked
+AUTOR = dict(id='', name='', belegt=False, vorrang='')
+SEITEN = 12                         # pages of one search at most, a name like "Arma" finds thousands of mods
 MIN_STUNDEN = 3.0                   # never lost before this age
 UEBERHOLT = 3                       # later uploads of others that must be public already
 PAUSE = 30                          # minutes between two attempts for the same version, also after a failed one
@@ -132,24 +167,106 @@ def frisch(guid):
         raise
 
 
-def autor_mods():
-    """All public mods of AUTOR: {guid: row}. The search also finds other authors, they are dropped by id."""
+def suche(name):
+    """Rows the Workshop finds for a name, of all authors."""
     def blatt(n):
-        a = seite('?search=%s&page=%d' % (urllib.parse.quote(AUTOR['name']), n))['assets']
+        a = seite('?search=%s&page=%d' % (urllib.parse.quote(name), n))['assets']
         return a['count'], a['rows']
     anzahl, r = blatt(1)
     with ThreadPoolExecutor(4) as ex:
-        for _, x in ex.map(blatt, range(2, -(-anzahl // max(len(r), 1)) + 1)):
+        for _, x in ex.map(blatt, range(2, min(SEITEN, -(-anzahl // max(len(r), 1))) + 1)):
             r = r + x
-    return {x['id']: x for x in r if (x.get('author') or {}).get('id') == AUTOR['id']}
+    return [x for x in r if (x.get('author') or {}).get('id')]
+
+
+def autor_mods():
+    """All public mods of AUTOR: {guid: row}. The search also finds other authors, they are dropped by id."""
+    return {x['id']: x for x in suche(AUTOR['name']) if x['author']['id'] == AUTOR['id']}
+
+
+# ---------- whose mods these are ----------
+def autor_laden():
+    x = laden('autor.json', {})
+    AUTOR.update(id=str(x.get('id') or ''), name=str(x.get('name') or ''), belegt=bool(x.get('belegt')), vorrang=str(x.get('vorrang') or '').lower())
+
+
+def autor_setzen(id, name):
+    """Another author: lists and orders of the one before go into a folder of their own, nothing is deleted."""
+    with schreiben:
+        if AUTOR['id'] and id != AUTOR['id']:        # lists without an author are from a version before autor.json, they stay
+            weg = [DATEN / n for n in ('mods.json', 'karten.json', 'auftraege.json', 'versuche.json', 'auftrag') if (DATEN / n).exists()]
+            if weg:
+                ziel = DATEN / 'frueher' / D.datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+                ziel.mkdir(parents=True)
+                for x in weg:
+                    x.rename(ziel / x.name)
+        if id != AUTOR['id']:
+            AUTOR.update(belegt=False, vorrang='')
+        AUTOR.update(id=id, name=name)
+        sichern('autor.json', AUTOR)
+
+
+def autor_suchen(text):
+    """Accounts behind a name or the link to a mod: [dict(id, name, anzahl, mods, ich)]. Several accounts can share a name, so the person
+    picks one by its mods. ich: the Workbench here is signed in with it."""
+    hier, r, m = konto(), {}, re.search(r'(?<![0-9A-Za-z])[0-9A-Fa-f]{16}(?![0-9A-Za-z])', text)
+    a = frisch(m[0].upper()) if m else None
+    name = a['author']['username'] if a else text
+    for x in ([a] if a else []) + suche(name):
+        if x['author']['id'] == a['author']['id'] if a else x['author']['username'].casefold() == name.casefold():
+            r.setdefault(x['author']['id'], dict(id=x['author']['id'], name=x['author']['username'], mods={}))['mods'][x['id']] = x['name']
+    if not r and hier and not m:                     # nothing released yet: the account itself is known from the Workbench
+        r[hier] = dict(id=hier, name=name, mods={})
+    return sorted((dict(id=x['id'], name=x['name'], anzahl=len(x['mods']), mods=sorted(x['mods'].values(), key=str.lower)[:6], ich=x['id'] == hier) for x in r.values()), key=lambda x: (not x['ich'], -x['anzahl']))
+
+
+konten = {}                         # log: (size, account in it), so no log is read twice
+
+
+def konto():
+    """Account id the Workbench is signed in with, '' when no log tells. It is written down whenever a world is played in there."""
+    for f in sorted(LOGS.glob('logs_*/console.log'), reverse=True):
+        try:
+            n = f.stat().st_size
+            if konten.get(f, (-1,))[0] != n:
+                konten[f] = n, (re.findall(r'Updating player: .*rplIdentity=0xFFFFFFFE, IdentityId=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})', f.read_text(encoding='utf-8', errors='replace')) or [''])[-1]
+        except OSError:                              # the Workbench clears old logs away while we look
+            continue
+        if konten[f][1]:
+            return konten[f][1]
+    return ''
+
+
+def belegen(k, ups):
+    """Proof that AUTOR sits here: the Workbench names the account, or a mod of AUTOR was uploaded from this computer and went live.
+    Returns True when it was proven just now."""
+    if AUTOR['belegt'] or not AUTOR['id'] or not (konto() == AUTOR['id'] or any(u['sicher'] and not u.get('abbruch') and (x := k.get(u['guid'], {})).get('mein') and u['version'] in {v['version'] for v in x['versionen']} for u in ups)):
+        return False
+    with schreiben:
+        AUTOR['belegt'] = True
+        sichern('autor.json', AUTOR)
+    return True
+
+
+def konto_grund():
+    """Why nothing may be pushed for AUTOR from this computer, '' when everything is fine. The Workshop would refuse it as well, but only after the upload."""
+    if not AUTOR['id']:
+        return 'trag zuerst deinen Workshop-Namen ein'
+    if konto() not in ('', AUTOR['id']):
+        return 'in der Workbench ist ein anderes Konto angemeldet, nicht %s' % AUTOR['name']
+    return '' if AUTOR['belegt'] else 'es ist noch nicht bestätigt, dass %s dein Konto ist' % AUTOR['name']
+
+
+def vorn(text):
+    return bool(AUTOR['vorrang']) and AUTOR['vorrang'] in text.lower()
 
 
 def karte(a):
     """What is remembered about one public mod."""
-    text = ' '.join([a['name'], a.get('summary') or '', *(t['name'] for t in a.get('tags') or [])]).lower()
+    text = ' '.join([a['name'], a.get('summary') or '', *(t['name'] for t in a.get('tags') or [])])
     v = [dict(version=x['version'], gepusht=x['createdAt'], live=x['updatedAt']) for x in a.get('versions') or [] if x.get('published')]
     return dict(name=a['name'], version=a.get('currentVersionNumber') or '', versionen=v[:30], autor=a['author']['username'], mein=a['author']['id'] == AUTOR['id'],
-                bilder=len(a.get('screenshots') or []), ghillie='ghillie' in text, geaendert=a['updatedAt'], gelesen=jetzt().isoformat(), info=angaben(a))
+                bilder=len(a.get('screenshots') or []), ghillie=vorn(text), geaendert=a['updatedAt'], gelesen=jetzt().isoformat(), info=angaben(a))
 
 
 def texte(a):
@@ -583,6 +700,13 @@ def vorschaubild(u):
 
 def sperre(guid):
     """What speaks against every push of a project, also through the publish window."""
+    global WB, SPIEL
+    if grund := konto_grund():
+        return grund
+    if not (WB and SPIEL):                           # may have been installed in the meantime
+        WB, SPIEL = steam(TOOLS_APP, 'Workbench/ArmaReforgerWorkbenchSteamDiag.exe'), steam(SPIEL_APP)
+        if not (WB and SPIEL):
+            return 'Arma Reforger oder die Arma Reforger Tools wurden auf diesem Rechner nicht gefunden'
     q = quelle(guid)
     if not q:
         return 'kein eindeutiger Projektordner auf diesem Rechner'
@@ -968,6 +1092,9 @@ class Waechter:
                 self.melde('%s %s ist jetzt live%s' % (x['name'], x['version'], ', Auftrag erledigt nach %d %s' % (n, 'Push' if n == 1 else 'Pushes') if n else ''), True)
         k.update(neu)
         sichern('karten.json', k)
+        anders_da = [x['autor'] for x in neu.values() if x['mein'] and x['autor'] and x['autor'] != AUTOR['name']]
+        if anders_da:                                # renamed in the Workshop, or typed in wrongly: the account is the same
+            autor_setzen(AUTOR['id'], anders_da[0])
         return k
 
     def liste(self, k, ups):
@@ -975,13 +1102,13 @@ class Waechter:
         with schreiben:
             m = list({x['guid']: dict(name='', nachschub=False) | x for x in reversed(laden('mods.json', [])) if isinstance(x, dict) and x.get('guid')}.values())[::-1]
             da = {x['guid'] for x in m}              # every mod once, whoever edited the file
-            neu = [dict(name=x['name'], guid=g, nachschub=x['ghillie']) for g, x in k.items() if x['mein'] and g not in da]
+            neu = [dict(name=x['name'], guid=g, nachschub=x['ghillie'] or not AUTOR['vorrang']) for g, x in k.items() if x['mein'] and g not in da]
             m += neu
             if neu:
                 self.melde('%s von %s neu in der Liste: %s' % ('1 Mod' if len(neu) == 1 else '%d Mods' % len(neu), AUTOR['name'], ', '.join(x['name'] for x in neu)))
             for u in ups:                            # a first version has no page yet, the proven own push is enough to watch it
                 if u['guid'] not in {x['guid'] for x in m} and not u.get('abbruch') and not k.get(u['guid'], {}).get('version'):
-                    m.append(dict(name=u['name'] or u['guid'], guid=u['guid'], nachschub='ghillie' in u['name'].lower()))
+                    m.append(dict(name=u['name'] or u['guid'], guid=u['guid'], nachschub=vorn(u['name']) or not AUTOR['vorrang']))
             for x in m:
                 x['name'] = k.get(x['guid'], {}).get('name') or x['name']
             sichern('mods.json', m)
@@ -991,6 +1118,8 @@ class Waechter:
         """Overview of all watched mods: list of rows, ghillie mods first. Raises when the Workshop cannot be read."""
         ups = uploads()
         k = self.workshop(ups)
+        if belegen(k, ups):
+            self.melde('Konto bestätigt: %s' % AUTOR['name'])
         nah = lambda a, b, sek: abs((zeit(a) - zeit(b)).total_seconds()) < sek
         mehr = False
         for u in ups:                                # the page remembers when the last upload arrived: proof without a log
@@ -1023,7 +1152,7 @@ class Waechter:
             eigen = [u for u in ups if u['guid'] == m['guid']]
             live = x if x.get('version') else None
             s = {**m, **stand(x.get('version', ''), [u for u in eigen if not u.get('abbruch')], self.welt, jetzt()), 'live': live, 'uploads': eigen,
-                 'ghillie': bool(x.get('ghillie') or 'ghillie' in m['name'].lower()), 'neu': ungepusht(m['guid'], live, eigen), 'abbruch': None}
+                 'ghillie': bool(x.get('ghillie') or vorn(m['name'])), 'neu': ungepusht(m['guid'], live, eigen), 'abbruch': None}
             halb = [u for u in eigen if u.get('abbruch') and vt(u['version']) > vt(x.get('version'))]
             if halb and not any(not u.get('abbruch') and u['zeit'] > halb[-1]['zeit'] for u in eigen):
                 s['abbruch'] = halb[-1]
@@ -1142,7 +1271,8 @@ class Waechter:
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     uebernehmen()
-    if sys.argv[1:] == ['--liste']:
+    autor_laden()
+    if sys.argv[1:] == ['--liste'] and AUTOR['id']:
         w = Waechter(lambda t, wichtig=False: print('!', t))
         for s in w.runde():
             l, n = s['live'], s['neu']

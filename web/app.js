@@ -60,7 +60,7 @@ function sortiert(zeilen, sonst) {
 function ordnen() {
   const [feld, ab] = S.sortierung;
   for (const s of document.querySelectorAll('[data-sortierung]')) {
-    if (document.activeElement !== s || s.value !== feld) s.replaceChildren(...Object.entries(SORT).map(([k, t]) => el('option', { value: k }, T(t))));
+    if (document.activeElement !== s || s.value !== feld) s.replaceChildren(...Object.entries(SORT).filter(([k]) => k !== 'ghillie' || S.vorrang).map(([k, t]) => el('option', { value: k }, T(t))));
     s.value = feld;
   }
   for (const b of document.querySelectorAll('[data-richtung]')) { b.hidden = feld === 'ghillie'; b.textContent = ab ? T('absteigend') : T('aufsteigend'); }
@@ -189,7 +189,11 @@ function liste(id, zeilen, bau) { $(id).hidden = !zeilen.length; $(id + '-liste'
 function lage() {
   const fokus = document.activeElement?.dataset?.key, t = S.tempo;
   $('fehler').hidden = !S.fehler; $('fehler').textContent = P(S.fehler);
-  if (!t) return;
+  if (!t) {                                          // nothing read yet, or another author was chosen
+    for (const id of ['offen', 'halb', 'neu', 'ruhig']) $(id).hidden = true;
+    $('titel').textContent = S.fehler ? T('Der Workshop antwortet nicht') : T('Lese den Workshop'); $('tempo').textContent = '';
+    return;
+  }
   const g = { offen: [], bestellt: [], halb: [], neu: [], ruhig: [] };
   for (const z of S.zeilen) g[gruppe(z)].push(z);
   const offen = sortiert([...g.offen, ...g.bestellt], (a, b) => RANG[a.art] - RANG[b.art] || (a.zeit || '').localeCompare(b.zeit || ''));
@@ -212,7 +216,12 @@ function kopf() {
   $('an-text').textContent = S.an ? T('Er pusht, bis alles live ist.') : T('Es wird nur angezeigt.');
   $('formular').hidden = !S.formular; $('formular').textContent = S.formular ? P(S.formular) + '.' : '';
   $('taetig').hidden = !S.taetig; $('taetig').lastElementChild.textContent = P(S.taetig);
-  $('pruefen').disabled = !!S.taetig;
+  $('pruefen').disabled = $('konto-pruefen').disabled = !!S.taetig;
+  $('nummer').textContent = `Enfusion Control ${S.nummer}.`;
+  const ohne = sicht === 'start';                     // the first page stands alone until a name is chosen
+  $('bereiche').hidden = $('waechter').hidden = ohne; $('konto').hidden = ohne || !S.konto;
+  $('konto-grund').textContent = S.konto ? P(S.konto).replace(/^./, x => x.toUpperCase()) + '.' : '';
+  $('an').disabled = !!S.konto && !S.an; $('start-zurueck').hidden = !S.autor;
 }
 function protokoll() {
   $('log').replaceChildren(...(S.log.length ? [...S.log].reverse().map(x => el('li', {}, el('time', {}, x.zeit), el('span', { class: x.wichtig ? 'wichtig' : '' }, P(x.text)))) : [el('li', { class: 'leer' }, T('Noch nichts passiert.'))]));
@@ -290,9 +299,28 @@ async function pushAbsenden() {
 }
 function fehler(t) { $('push-hindernis').hidden = !t; $('push-hindernis').textContent = t || ''; if (t) $('push-hindernis').scrollIntoView({ block: 'nearest' }); }
 
+// ---------- first page: whose mods ----------
+async function suchen() {
+  if ($('start-suchen').disabled) return;
+  const sagen = t => { $('start-fehler').hidden = !t; $('start-fehler').textContent = P(t || ''); };
+  $('start-suchen').disabled = true; $('start-treffer').replaceChildren(); sagen('');
+  try {
+    const r = await ruf('autor_suchen', $('start-name').value);
+    sagen(r.fehler);
+    $('start-treffer').replaceChildren(...(r.treffer || []).map(x => el('div', { class: 'treffer' },
+      el('div', {}, el('b', {}, x.name), x.ich && el('span', { class: 'ich' }, T('In deiner Workbench angemeldet')),
+        el('p', {}, x.anzahl ? mehrzahl(x.anzahl, '1 Mod', '{0} Mods') + ': ' + x.mods.join(', ') + (x.anzahl > x.mods.length ? ' …' : '') : T('Unter diesem Namen gibt es noch keine Mod im Workshop. Stimmt die Schreibweise?'))),
+      el('button', { class: 'knopf haupt', onclick: async () => { const a = await ruf('autor_waehlen', x.id); if (a.fehler) return sagen(a.fehler); M = null; auf.clear(); await holen(); wechseln('lage'); } }, x.anzahl ? T('Das bin ich') : T('Trotzdem nehmen')))));
+  } finally { $('start-suchen').disabled = false; }
+}
+
+let sicht = 'lage';
 function wechseln(s) {
   blickWeg();
-  for (const m of ['lage', 'mods', 'protokoll']) $(m).hidden = m !== s;
+  sicht = s;
+  for (const m of ['start', 'lage', 'mods', 'protokoll']) $(m).hidden = m !== s;
+  if (s === 'start') { $('start-name').value = S.autor; $('start-treffer').replaceChildren(); $('start-fehler').hidden = true; $('start-name').focus(); }
+  if (S) kopf();
   for (const b of document.querySelectorAll('nav button')) b.dataset.sicht === s ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   if (s === 'mods') mods();
 }
@@ -320,6 +348,8 @@ async function holen() {
   if (!neu) return;
   S = neu; seq = neu.seq;
   if (S.sprache !== SPRACHE) sprachWechsel(S.sprache);
+  if (!S.autor && sicht !== 'start') wechseln('start');
+  else if ($(sicht).hidden) wechseln(sicht);
   ordnen(); kopf(); lage(); protokoll();
   if (M && !$('mods').hidden) modsZeigen();
 }
@@ -330,7 +360,10 @@ function weiterlaufen() {
 window.addEventListener('pywebviewready', () => {
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => wechseln(b.dataset.sicht);
   $('an').onclick = () => ruf('schalten', !S?.an).then(holen);
-  $('pruefen').onclick = () => ruf('pruefen').then(holen);
+  $('pruefen').onclick = $('konto-pruefen').onclick = () => ruf('pruefen').then(holen);
+  $('start-form').onsubmit = e => { e.preventDefault(); suchen(); };
+  $('start-zurueck').onclick = () => wechseln('lage');
+  for (const b of document.querySelectorAll('[data-start]')) b.onclick = () => wechseln('start');
   $('suche').oninput = modsZeigen;
   $('sprache').onclick = () => ruf('sprache', SPRACHE === 'en' ? 'de' : 'en').then(holen);
   for (const s of document.querySelectorAll('[data-sortierung]')) s.onchange = () => ruf('sortieren', s.value, s.value !== 'name').then(holen);

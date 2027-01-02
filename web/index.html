@@ -8,19 +8,30 @@
 <body>
 <header>
   <div class="marke">Enfusion Control</div>
-  <nav aria-label="Bereiche">
+  <nav id="bereiche" aria-label="Bereiche">
     <button data-sicht="lage" aria-current="page">Workshop</button>
     <button data-sicht="mods">Mods</button>
     <button data-sicht="protokoll">Protokoll</button>
   </nav>
   <button id="sprache" data-sprache class="knopf" lang="en">English</button>
-  <div class="schalter">
+  <div class="schalter" id="waechter">
     <div class="schalter-text"><strong id="an-titel">Wächter ist aus</strong><span id="an-text">Es wird nur angezeigt.</span></div>
     <button id="an" role="switch" aria-checked="false" aria-labelledby="an-titel"><i></i></button>
   </div>
 </header>
+<div id="konto" class="hinweis" role="status" hidden>
+  <p><b id="konto-grund"></b> <span>Solange zeigt Enfusion Control alles an, pusht aber nichts. So geht es: Starte die Workbench mit deinem Konto, öffne irgendeine Welt und drück einmal auf Play. Dabei schreibt sie dein Konto ins Log.</span></p>
+  <button class="knopf" id="konto-pruefen">Noch einmal prüfen</button><button class="knopf" data-start>Anderer Name</button>
+</div>
 
-<main id="lage">
+<main id="start" hidden>
+  <section class="kopf"><h1>Wie heißt du im Workshop?</h1><p>Enfusion Control kümmert sich nur um die Mods von einem Konto. Gib deinen Namen so ein, wie er im Workshop steht, oder den Link zu einer deiner Mods.</p></section>
+  <form id="start-form"><input id="start-name" aria-label="Name im Workshop oder Link zu einer Mod" autocomplete="off" spellcheck="false" maxlength="200"><button class="knopf haupt" id="start-suchen">Suchen</button><button type="button" class="knopf" id="start-zurueck">Zurück</button></form>
+  <p id="start-fehler" class="fehler" role="alert" hidden></p>
+  <div id="start-treffer"></div>
+</main>
+
+<main id="lage" hidden>
   <section class="kopf">
     <h1 id="titel">Lese den Workshop</h1>
     <p id="tempo"></p>
@@ -43,7 +54,7 @@
 </main>
 
 <main id="mods" hidden>
-  <section class="kopf"><h1 id="mods-titel"></h1><p>Die Liste kommt aus dem Workshop und ergänzt sich selbst. Entscheidend ist das Konto, nicht der Name: Mods anderer Autoren werden nie gepusht.</p></section>
+  <section class="kopf"><h1 id="mods-titel"></h1><button class="knopf" data-start>Anderer Name</button><p>Die Liste kommt aus dem Workshop und ergänzt sich selbst. Entscheidend ist das Konto, nicht der Name: Mods anderer Autoren werden nie gepusht.</p></section>
   <div class="leiste"><input id="suche" type="search" placeholder="Name oder GUID" aria-label="Mods durchsuchen"><div class="ordnen"><label>Sortieren nach <select data-sortierung></select></label><button class="knopf" data-richtung></button></div></div>
   <div class="eintrag spalten" aria-hidden="true"><span>Mod</span><span>Live</span><span>Live seit</span><span>Downloads</span><span>Projekt auf diesem Rechner</span><span>Überwachen</span><span>Pushen, bis live</span></div>
   <div id="mods-da"></div>
@@ -56,7 +67,7 @@
   <ol id="log"></ol>
 </main>
 
-<footer>Inoffizielles Tool, nicht von Bohemia Interactive. ARMA, ARMA REFORGER und ENFUSION sind Marken der Bohemia Interactive a.s.</footer>
+<footer><span id="nummer" data-sprache></span> Inoffizielles Tool, nicht von Bohemia Interactive. ARMA, ARMA REFORGER und ENFUSION sind Marken der Bohemia Interactive a.s.</footer>
 
 <dialog id="push" aria-labelledby="push-titel">
   <form method="dialog">

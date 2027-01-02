@@ -6,6 +6,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 sys.stdout.reconfigure(encoding='utf-8')
 import kern as W
 W.ALTE_FASSUNG = TMP / 'alt'; W.ALTE_FASSUNG.mkdir()
+W.AUTOR.update(id='c0c0', name='WallBangZ', belegt=True, vorrang='ghillie'); W.WB = W.SPIEL = TMP
 T = D.datetime(2027, 1, 1, 12, tzinfo=D.timezone.utc); h = lambda x: D.timedelta(hours=x); ok = 0
 
 
@@ -373,6 +374,38 @@ finally:
     for x in (L.LAUF, L.FREIGABE, r'Software\EnfusionControlTest'):
         try: winreg.DeleteKey(winreg.HKEY_CURRENT_USER, x)
         except OSError: pass
+# ---------- whose mods: chosen by name or link, pushes only after a proof ----------
+W.LOGS, W.PUBLISH = TMP / 'logs_konto', TMP / 'publish_konto'; W.LOGS.mkdir(); W.PUBLISH.mkdir(); W.konten.clear(); kaputt[0] = False; shop.clear(); leer.clear(); seitenautor.clear()
+ICH, ANDERER = dict(id='11111111-2222-3333-4444-555555555555', name='Modder'), dict(id='99999999-2222-3333-4444-555555555555', name='MODDER')
+for i, n in enumerate(('Zelt', 'Axt', 'Boot')): mod(G(20 + i), n, ICH, ('1.0.0', 99, 97))
+mod(G(30), 'Kopie', ANDERER, ('1.0.0', 99, 97)); mod(G(31), 'Nur der Titel Modder', FREMD, ('1.0.0', 99, 97))
+def workbench(name, *ids): (W.LOGS / name).mkdir(exist_ok=True); (W.LOGS / name / 'console.log').write_text('\n'.join("10:00:00.000 NETWORK      : ### Updating player: PlayerId=1, Name=x, rplIdentity=0x%s, IdentityId=%s" % x for x in ids))
+kurz = lambda t: [(x['name'], x['anzahl'], x['ich']) for x in W.autor_suchen(t)]
+gleich('a name finds every account with it, most mods first, no other author', kurz('modder'), [('Modder', 3, False), ('MODDER', 1, False)]); gleich('mods to tell them apart', W.autor_suchen('modder')[0]['mods'], ['Axt', 'Boot', 'Zelt'])
+gleich('a link finds exactly one account', kurz('https://reforger.armaplatform.com/workshop/%s-Kopie?x=1' % G(30)), [('MODDER', 1, False)]); gleich('unknown name', kurz('Niemand'), []); gleich('link to nothing', kurz(G(99)), [])
+workbench('logs_2027-01-01_10-00-00', ('FFFFFFFE', ANDERER['id'])); gleich('the account of the Workbench stands first', kurz('modder'), [('MODDER', 1, True), ('Modder', 3, False)]); gleich('nothing released yet: account from the Workbench', [(x['id'], x['anzahl']) for x in W.autor_suchen('Neuling')], [(ANDERER['id'], 0)])
+viele = dict(shop); [mod('%016X' % (0xBBBB0000 + i), 'Masse', FREMD, ('1.0.0', 99, 97)) for i in range(100)]; aufrufe.clear(); W.suche('x'); gleich('a search never loads more than its pages', len(aufrufe), W.SEITEN); shop.clear(); shop.update(viele)
+for n in ('mods.json', 'auftraege.json', 'karten.json'): W.sichern(n, [] if n == 'mods.json' else {'alt': 1})
+W.autor_setzen(ICH['id'], 'Modder'); gleich('another author starts with empty lists', [W.laden(n, None) for n in ('mods.json', 'auftraege.json', 'karten.json')], [None] * 3); gleich('the old ones are kept', len(list((W.DATEN / 'frueher').glob('*/auftraege.json'))), 1)
+gleich('nothing of the one before is left', (W.AUTOR['belegt'], W.AUTOR['vorrang']), (False, ''))
+gleich('other account in the Workbench', W.konto_grund(), 'in der Workbench ist ein anderes Konto angemeldet, nicht Modder'); W.sichern('uploads.json', {}); w = W.Waechter(lambda t, wichtig=False: meldungen.append(t)); meldungen.clear(); z = w.runde()
+gleich('mods of the chosen account only, all of them may be repeated', [(s['name'], s['nachschub'], s['ghillie']) for s in z], [('Axt', True, False), ('Boot', True, False), ('Zelt', True, False)]); gleich('still not proven', W.AUTOR['belegt'], False)
+gleich('no push of any kind without a proof', [W.sperre(G(20)), W.hindernis(dict(guid=G(20)))], [W.konto_grund()] * 2)
+workbench('logs_2027-01-01_11-00-00', ('00000001', ANDERER['id'])); workbench('logs_2027-01-01_10-00-00'); gleich('another player in a log is no proof', (W.konto(), W.konto_grund()), ('', 'es ist noch nicht bestätigt, dass Modder dein Konto ist'))
+workbench('logs_2027-01-01_12-00-00', ('FFFFFFFE', ICH['id'])); w.runde(); gleich('proven by the Workbench, and said once', (W.konto_grund(), meldungen.count('Konto bestätigt: Modder')), ('', 1)); W.autor_laden(); gleich('and remembered', W.AUTOR['belegt'], True)
+workbench('logs_2027-01-01_13-00-00', ('FFFFFFFE', ANDERER['id'])); gleich('another sign-in later locks again', W.konto_grund() != '', True); [(o / 'console.log').unlink() for o in W.LOGS.iterdir()]
+def beleg(**x): W.AUTOR['belegt'] = False; W.belegen(W.laden('karten.json', {}), [dict(guid=G(20), version='1.0.0', sicher=True, abbruch='') | x]); return W.AUTOR['belegt']
+gleich('an own upload that went live is a proof, nothing else', (beleg(), beleg(version='1.0.1'), beleg(sicher=False), beleg(abbruch='x'), beleg(guid=G(30))), (True, False, False, False, False))
+for i in range(3): shop[G(20 + i)]['author']['username'] = 'Modder Neu'; shop[G(20 + i)]['updatedAt'] = iso(T)
+W.sichern('karten.json', {g: {**x, 'gelesen': '2000'} for g, x in W.laden('karten.json', {}).items()}); w.runde(); gleich('renamed in the Workshop: same account, new name', (W.AUTOR['id'], W.AUTOR['name'], len(w.runde())), (ICH['id'], 'Modder Neu', 3))
+W.AUTOR['belegt'] = True; echt_steam, W.steam, W.WB = W.steam, lambda *a: None, None; gleich('no Tools on this computer', W.sperre(G(20)), 'Arma Reforger oder die Arma Reforger Tools wurden auf diesem Rechner nicht gefunden'); W.steam, W.WB = echt_steam, TMP
+# Steam libraries: the app lies on a second drive, and a third one is gone
+import winreg
+s1, s2 = TMP / 'Steam', TMP / 'Zweite Platte'; (s1 / 'steamapps').mkdir(parents=True); (s2 / 'steamapps/common/Tools X/Workbench').mkdir(parents=True); (s2 / 'steamapps/common/Tools X/Workbench/a.exe').write_text('')
+(s1 / 'steamapps/libraryfolders.vdf').write_text('"path"\t\t"%s"\n"path"\t\t"Q:\\\\weg"\n"path"\t\t"%s"' % tuple(str(x).replace('\\', '\\\\') for x in (s1, s2))); (s2 / 'steamapps/appmanifest_77.acf').write_text('"installdir"\t\t"Tools X"')
+echt_wert, winreg.QueryValueEx = winreg.QueryValueEx, lambda k, n: (str(s1), 1)
+gleich('Steam app in another library', (W.steam(77, 'Workbench/a.exe'), W.steam(77, 'fehlt.exe'), W.steam(78)), (s2 / 'steamapps/common/Tools X/Workbench/a.exe', None, None)); winreg.QueryValueEx = echt_wert
+W.AUTOR.update(id='c0c0', name='WallBangZ')
 # 1: every address is a new one, old copies are refused
 import io, email.message
 urls, age = [], ['']
